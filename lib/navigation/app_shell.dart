@@ -148,34 +148,45 @@ class _AppShellState extends State<AppShell> {
     return Container(
       width: 76,
       color: cs.surface,
-      child: Column(
-        children: [
-          const SizedBox(height: AppSpacing.xl),
-          Text.rich(
-            TextSpan(
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: cs.onSurface),
-              children: const [
-                TextSpan(text: 'R'),
-                TextSpan(text: 'A', style: TextStyle(color: AppColors.rojoMazda)),
-              ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                  children: [
+                    const SizedBox(height: AppSpacing.xl),
+                    Text.rich(
+                      TextSpan(
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: cs.onSurface),
+                        children: const [
+                          TextSpan(text: 'R'),
+                          TextSpan(text: 'A', style: TextStyle(color: AppColors.rojoMazda)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    _tabletNavItem(context, 0, Icons.garage_outlined, Icons.garage, 'Garaje'),
+                    _tabletNavItem(context, 1, Icons.build_outlined, Icons.build, 'Servicios'),
+                    _tabletNavItem(context, 2, Icons.bar_chart_outlined, Icons.bar_chart, 'Gastos'),
+                    _tabletNavItem(context, 3, Icons.person_outline, Icons.person, 'Perfil'),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: widget.themeMode == ThemeMode.dark ? 'Modo claro' : 'Modo oscuro',
+                      icon: Icon(
+                        widget.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                        color: Theme.of(context).textTheme.bodyMedium?.color,
+                      ),
+                      onPressed: widget.onToggleTheme,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xxl),
-          _tabletNavItem(context, 0, Icons.garage_outlined, Icons.garage, 'Garaje'),
-          _tabletNavItem(context, 1, Icons.build_outlined, Icons.build, 'Servicios'),
-          _tabletNavItem(context, 2, Icons.bar_chart_outlined, Icons.bar_chart, 'Gastos'),
-          _tabletNavItem(context, 3, Icons.person_outline, Icons.person, 'Perfil'),
-          const Spacer(),
-          IconButton(
-            tooltip: widget.themeMode == ThemeMode.dark ? 'Modo claro' : 'Modo oscuro',
-            icon: Icon(
-              widget.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-              color: Theme.of(context).textTheme.bodyMedium?.color,
-            ),
-            onPressed: widget.onToggleTheme,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
+          );
+        },
       ),
     );
   }
@@ -323,17 +334,26 @@ class _AppShellState extends State<AppShell> {
   Widget _buildTopBar(BuildContext context) {
     final bg = Theme.of(context).scaffoldBackgroundColor;
     final tt = Theme.of(context).textTheme;
+    final width = MediaQuery.sizeOf(context).width;
 
     return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
+      height: width < 500 ? 60 : 76,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
       color: bg,
       child: Row(
         children: [
-          Text('Mi espacio   /   $_breadcrumb', style: tt.bodyMedium),
-          const Spacer(),
-          Text('Martes, 10 de noviembre de 2026', style: tt.bodySmall),
-          const SizedBox(width: AppSpacing.lg),
+          Expanded(
+            child: Text(
+              'Mi espacio   /   $_breadcrumb',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tt.bodyMedium,
+            ),
+          ),
+          if (width >= 900) ...[
+            Text('Martes, 10 de noviembre de 2026', style: tt.bodySmall),
+            const SizedBox(width: AppSpacing.lg),
+          ],
           IconButton(
             tooltip: widget.themeMode == ThemeMode.dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
             icon: Icon(

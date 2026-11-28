@@ -16,12 +16,44 @@ void main() {
     await tester.tap(fields.at(0));
     await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pump();
-    final passEditable = tester.widget<EditableText>(find.descendant(of: fields.at(1), matching: find.byType(EditableText)));
+    final passEditable = tester.widget<EditableText>(
+      find.descendant(of: fields.at(1), matching: find.byType(EditableText)),
+    );
     expect(passEditable.focusNode.hasFocus, isTrue);
+
+    // Verifica cambio de tema
+    await tester.tap(find.byIcon(Icons.light_mode_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
 
     // Navega a la pantalla de registro
     await tester.tap(find.text('¿No tienes cuenta? Regístrate'));
     await tester.pumpAndSettle();
-    expect(find.text('Crear cuenta'), findsNWidgets(2)); // título + botón
+    expect(find.text('Crear cuenta'), findsNWidgets(2));
+  });
+
+  testWidgets('Sin overflow en móvil horizontal (landscape) ni vertical (portrait)', (WidgetTester tester) async {
+    Future<void> checkSize(Size size) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Inicia sesión y verifica AppShell + GarajeScreen sin overflow
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'alex@rodando.com');
+      await tester.enterText(fields.at(1), '123456');
+      await tester.ensureVisible(find.text('Iniciar sesión'));
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tu garaje.'), findsOneWidget);
+    }
+
+    await checkSize(const Size(390, 844)); // Móvil vertical
+    await checkSize(const Size(844, 390)); // Móvil horizontal
   });
 }

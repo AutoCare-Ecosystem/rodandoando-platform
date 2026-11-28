@@ -158,12 +158,16 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
                   border: isActive ? Border.all(color: cs.outline, width: 0.7) : null,
                 ),
                 child: Center(
-                  child: Text(
-                    '${filtros[i].$1}  ${filtros[i].$2}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-                      color: isActive ? cs.onSurface : tt.bodyMedium?.color,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${filtros[i].$1}  ${filtros[i].$2}',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+                        color: isActive ? cs.onSurface : tt.bodyMedium?.color,
+                      ),
                     ),
                   ),
                 ),

@@ -161,22 +161,30 @@ class GarajeScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xl),
 
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.end,
+            alignment: WrapAlignment.spaceBetween,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
             children: [
-              Text('${v.saludPorcentaje}%', style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, color: AppColors.niebla)),
-              const SizedBox(width: AppSpacing.lg),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Salud del vehículo', style: TextStyle(fontSize: 14, color: AppColors.nieblaSutil)),
-                    SizedBox(height: AppSpacing.xs),
-                    Text('●  En excelente estado', style: TextStyle(fontSize: 13, color: AppColors.nieblaSutil)),
-                  ],
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('${v.saludPorcentaje}%', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, color: AppColors.niebla)),
+                  const SizedBox(width: AppSpacing.md),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Salud del vehículo', style: TextStyle(fontSize: 13, color: AppColors.nieblaSutil)),
+                        SizedBox(height: AppSpacing.xs),
+                        Text('●  En excelente estado', style: TextStyle(fontSize: 12, color: AppColors.nieblaSutil)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const Text('Ver diagnóstico →', style: TextStyle(fontSize: 13, color: AppColors.nieblaSutil)),
+              const Text('Ver diagnóstico →', style: TextStyle(fontSize: 12, color: AppColors.nieblaSutil)),
             ],
           ),
         ],
@@ -210,17 +218,54 @@ class GarajeScreen extends StatelessWidget {
       ('Gasto del mes', '\$4,200 MXN', 'Noviembre 2026'),
     ];
 
+    if (isMobile) {
+      return Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: IndicadorCard(
+                  etiqueta: items[0].$1,
+                  valor: items[0].$2,
+                  subtitulo: items[0].$3,
+                  compact: true,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: IndicadorCard(
+                  etiqueta: items[2].$1,
+                  valor: items[2].$2,
+                  subtitulo: items[2].$3,
+                  compact: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            width: double.infinity,
+            child: IndicadorCard(
+              etiqueta: items[1].$1,
+              valor: items[1].$2,
+              subtitulo: items[1].$3,
+              compact: true,
+            ),
+          ),
+        ],
+      );
+    }
+
     return Row(
       children: List.generate(items.length, (i) {
         final item = items[i];
         return Expanded(
           child: Padding(
-            padding: EdgeInsets.only(right: i < items.length - 1 ? (isMobile ? AppSpacing.sm : AppSpacing.lg) : 0),
+            padding: EdgeInsets.only(right: i < items.length - 1 ? AppSpacing.lg : 0),
             child: IndicadorCard(
               etiqueta: item.$1,
               valor: item.$2,
               subtitulo: item.$3,
-              compact: isMobile,
             ),
           ),
         );
@@ -244,8 +289,8 @@ class GarajeScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text('El próximo paso', style: tt.titleMedium),
-              const Spacer(),
+              Expanded(child: Text('El próximo paso', style: tt.titleMedium)),
+              const SizedBox(width: AppSpacing.sm),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
                 decoration: BoxDecoration(
