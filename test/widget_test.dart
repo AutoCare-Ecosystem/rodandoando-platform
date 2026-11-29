@@ -32,7 +32,7 @@ void main() {
     expect(find.text('Crear cuenta'), findsNWidgets(2));
   });
 
-  testWidgets('Sin overflow en móvil horizontal (landscape) ni vertical (portrait)', (WidgetTester tester) async {
+  testWidgets('Sin overflow en 320x640, 640x320, 390x844 y 844x390', (WidgetTester tester) async {
     Future<void> checkSize(Size size) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
@@ -53,6 +53,8 @@ void main() {
       expect(find.text('Tu garaje.'), findsOneWidget);
     }
 
+    await checkSize(const Size(320, 640)); // Emulador compacto vertical
+    await checkSize(const Size(640, 320)); // Emulador compacto horizontal
     await checkSize(const Size(390, 844)); // Móvil vertical
     await checkSize(const Size(844, 390)); // Móvil horizontal
   });

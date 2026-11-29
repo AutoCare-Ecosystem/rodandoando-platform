@@ -65,16 +65,15 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final bg = Theme.of(context).scaffoldBackgroundColor;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final windowSize = MediaQuery.sizeOf(context);
+    final isTwoColumn = windowSize.width >= 720 && windowSize.height >= 480;
+    final isCompact = windowSize.width <= 360;
 
     return Scaffold(
       backgroundColor: bg,
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isTwoColumn = constraints.maxWidth >= 720 && constraints.maxHeight >= 480;
-
-            if (isTwoColumn) {
-              return Stack(
+        child: isTwoColumn
+            ? Stack(
                 children: [
                   Row(
                     children: [
@@ -83,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Center(
                           child: SingleChildScrollView(
                             padding: const EdgeInsets.all(AppSpacing.xl),
-                            child: _buildFormPanel(context, useCard: false),
+                            child: _buildFormPanel(context, useCard: false, isCompact: false),
                           ),
                         ),
                       ),
@@ -96,39 +95,34 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: _themeButton(isDark),
                     ),
                 ],
-              );
-            }
-
-            // Móvil (vertical y horizontal): una sola columna con scroll y barra superior limpia
-            return SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.md,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const BrandLogo(fontSize: 20),
-                          const Spacer(),
-                          if (widget.onToggleTheme != null) _themeButton(isDark),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      _buildFormPanel(context, useCard: true),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
+              )
+            : SingleChildScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isCompact ? AppSpacing.md : AppSpacing.lg,
+                  vertical: AppSpacing.md,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const BrandLogo(fontSize: 20),
+                            const Spacer(),
+                            if (widget.onToggleTheme != null) _themeButton(isDark),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildFormPanel(context, useCard: true, isCompact: isCompact),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            );
-          },
-        ),
       ),
     );
   }
@@ -169,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildFormPanel(BuildContext context, {required bool useCard}) {
+  Widget _buildFormPanel(BuildContext context, {required bool useCard, required bool isCompact}) {
     final tt = Theme.of(context).textTheme;
 
     final formContent = Form(
@@ -242,7 +236,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (useCard) {
       return TorqueCard(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+        padding: EdgeInsets.all(isCompact ? AppSpacing.lg : AppSpacing.xl),
         child: formContent,
       );
     }
