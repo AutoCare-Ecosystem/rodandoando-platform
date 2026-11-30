@@ -1,0 +1,173 @@
+services:
+  # 1. NODO COORDINADOR / FRAGMENTO NORTE (Aguascalientes Zona Norte - region_id = 1)
+  pg_nodo_norte_primary:
+    image: postgres:16-alpine
+    container_name: pg_nodo_norte_primary
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: rodandoando_norte
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    command: >
+      postgres
+      -c wal_level=replica
+      -c max_wal_senders=5
+      -c max_replication_slots=5
+      -c hot_standby=on
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pg_norte_data:/var/lib/postgresql/data
+      - ./backend/docker/init-scripts/postgres-norte:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d rodandoando_norte"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      rodandoando_net:
+        ipv4_address: 172.28.0.11
+
+  # 2. NODO FRAGMENTO SUR (Aguascalientes Zona Sur - region_id = 2)
+
+  pg_nodo_sur_shard:
+    image: postgres:16-alpine
+    container_name: pg_nodo_sur_shard
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: rodandoando_sur
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pg_sur_data:/var/lib/postgresql/data
+      - ./backend/docker/init-scripts/postgres-sur:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d rodandoando_sur"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      rodandoando_net:
+        ipv4_address: 172.28.0.12
+
+  # 3. NODO RÉPLICA STANDBY (Read-Only / Failover del Nodo Norte)
+
+  pg_nodo_replica_standby:
+    image: postgres:16-alpine
+    container_name: pg_nodo_replica_standby
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      pg_nodo_norte_primary:
+        condition: service_healthy
+    entrypoint: |
+      sh -c '
+      if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        rm -rf /var/lib/postgresql/data/*
+        until pg_basebackup -h pg_nodo_norte_primary -p 5432 -U "$$PGUSER" -D /var/lib/postgresql/data -Fp -Xs -R; do
+          echo "Esperando al nodo primario para replicacion..."
+          sleep 3
+        done
+        chown -R postgres:postgres /var/lib/postgresql/data
+        chmod 0700 /var/lib/postgresql/data
+      fi
+      exec docker-entrypoint.sh postgres -c hot_standby=on
+      '
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - pg_replica_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d rodandoando_norte"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      rodandoando_net:
+        ipv4_address: 172.28.0.13
+
+  # 4. NODO ANALÍTICO NOSQL (MongoDB 7.0)
+
+  mongo_analitica:
+    image: mongo:7.0
+    container_name: mongo_analitica
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MONGO_INITDB_DATABASE: rodandoando_analytics
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo_analitica_data:/data/db
+      - ./backend/docker/init-scripts/mongo:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      rodandoando_net:
+        ipv4_address: 172.28.0.20
+
+  # 5. BACKEND API REST (FastAPI + Python 3.12)
+
+  api_backend_fastapi:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: api_backend_fastapi
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_NORTE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg_nodo_norte_primary:5432/rodandoando_norte
+      DB_SUR_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg_nodo_sur_shard:5432/rodandoando_sur
+      DB_REPLICA_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg_nodo_replica_standby:5432/rodandoando_norte
+      MONGO_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo_analitica:27017/rodandoando_analytics?authSource=admin
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      pg_nodo_norte_primary:
+        condition: service_healthy
+      pg_nodo_sur_shard:
+        condition: service_healthy
+      mongo_analitica:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8000/health'')"',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      rodandoando_net:
+        ipv4_address: 172.28.0.30
+
+volumes:
+  pg_norte_data:
+  pg_sur_data:
+  pg_replica_data:
+  mongo_analitica_data:
+
+networks:
+  rodandoando_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
