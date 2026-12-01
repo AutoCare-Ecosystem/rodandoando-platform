@@ -1,23 +1,31 @@
 import 'package:flutter/material.dart';
+import '../../core/models/usuario.dart';
+import '../../core/models/vehiculo.dart';
+import '../../core/services/app_session_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/models/vehiculo.dart';
-import '../../widgets/common/torque_card.dart';
-import '../../widgets/common/indicador_card.dart';
+import '../../core/utils/formatters.dart';
 import '../../widgets/common/health_bar.dart';
+import '../../widgets/common/indicador_card.dart';
+import '../../widgets/common/torque_card.dart';
+import '../vehiculo_detalle/vehiculo_detalle_screen.dart';
 
-/// Pantalla 2 — Cockpit Principal / Inicio.
+/// Pantalla 2 — Cockpit Principal / Inicio (Conductor).
 ///
-/// Muestra el vehículo activo, salud, próximo servicio, gastos e indicadores.
+/// Muestra el vehículo activo, salud, próximo servicio, gastos e indicadores,
+/// y enlaza con la vista compartida `VehiculoDetalleScreen`.
 class GarajeScreen extends StatelessWidget {
   final VoidCallback? onAddVehicle;
+  final AppSessionController? controller;
 
-  const GarajeScreen({super.key, this.onAddVehicle});
+  const GarajeScreen({super.key, this.onAddVehicle, this.controller});
 
   @override
   Widget build(BuildContext context) {
-    final vehiculo = Vehiculo.demo;
+    final vehiculo = (controller != null && controller!.vehiculos.isNotEmpty)
+        ? controller!.vehiculos.first
+        : Vehiculo.demo;
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= AppTheme.desktopBreakpoint;
@@ -47,7 +55,7 @@ class GarajeScreen extends StatelessWidget {
               ],
 
               const SizedBox(height: AppSpacing.xl),
-              _buildIndicadores(isMobile),
+              _buildIndicadores(isMobile, vehiculo),
               const SizedBox(height: AppSpacing.xl),
 
               if (isDesktop)
@@ -68,6 +76,18 @@ class GarajeScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  void _abrirDetalleVehiculo(BuildContext context, Vehiculo v) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VehiculoDetalleScreen(
+          vehiculo: v,
+          rol: RolUsuario.conductor,
+          controller: controller,
+        ),
+      ),
     );
   }
 
@@ -107,87 +127,90 @@ class GarajeScreen extends StatelessWidget {
 
   /// Tarjeta oscura de alto contraste para el vehículo (igual en modo claro y oscuro según Figma).
   Widget _buildVehiculoCard(BuildContext context, Vehiculo v) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        color: AppColors.superficie,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-        border: Border.all(color: AppColors.borde, width: 0.7),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'MI VEHÍCULO PRINCIPAL',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.nieblaSutil, letterSpacing: 1.0),
+    return GestureDetector(
+      onTap: () => _abrirDetalleVehiculo(context, v),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        decoration: BoxDecoration(
+          color: AppColors.superficie,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+          border: Border.all(color: AppColors.borde, width: 0.7),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'MI VEHÍCULO PRINCIPAL',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.nieblaSutil, letterSpacing: 1.0),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(v.marca, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.niebla)),
+                      Text('${v.modelo}   /   ${v.anio}', style: const TextStyle(fontSize: 14, color: AppColors.nieblaSutil)),
+                    ],
+                  ),
+                ),
+                if (v.placa != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: AppColors.asfalto,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                      border: Border.all(color: AppColors.borde),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(v.marca, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.niebla)),
-                    Text('${v.modelo}   /   ${v.anio}', style: const TextStyle(fontSize: 14, color: AppColors.nieblaSutil)),
+                    child: Text(v.placa!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.niebla)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xl),
+
+            Container(
+              height: 150,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: AppColors.asfalto,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                border: Border.all(color: AppColors.borde),
+              ),
+              child: const Center(
+                child: Icon(Icons.directions_car, size: 68, color: AppColors.nieblaSutil),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.sm,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('${v.saludPorcentaje}%', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, color: AppColors.niebla)),
+                    const SizedBox(width: AppSpacing.md),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Salud del vehículo', style: TextStyle(fontSize: 13, color: AppColors.nieblaSutil)),
+                          SizedBox(height: AppSpacing.xs),
+                          Text('●  En excelente estado', style: TextStyle(fontSize: 12, color: AppColors.nieblaSutil)),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              if (v.placa != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: AppColors.asfalto,
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
-                    border: Border.all(color: AppColors.borde),
-                  ),
-                  child: Text(v.placa!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.niebla)),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xl),
-
-          Container(
-            height: 150,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: AppColors.asfalto,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
-              border: Border.all(color: AppColors.borde),
+                const Text('Ver diagnóstico →', style: TextStyle(fontSize: 12, color: AppColors.nieblaSutil)),
+              ],
             ),
-            child: const Center(
-              child: Icon(Icons.directions_car, size: 68, color: AppColors.nieblaSutil),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.end,
-            alignment: WrapAlignment.spaceBetween,
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.sm,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('${v.saludPorcentaje}%', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, color: AppColors.niebla)),
-                  const SizedBox(width: AppSpacing.md),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Salud del vehículo', style: TextStyle(fontSize: 13, color: AppColors.nieblaSutil)),
-                        SizedBox(height: AppSpacing.xs),
-                        Text('●  En excelente estado', style: TextStyle(fontSize: 12, color: AppColors.nieblaSutil)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const Text('Ver diagnóstico →', style: TextStyle(fontSize: 12, color: AppColors.nieblaSutil)),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -211,9 +234,9 @@ class GarajeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildIndicadores(bool isMobile) {
+  Widget _buildIndicadores(bool isMobile, Vehiculo vehiculo) {
     final items = [
-      ('Kilometraje', '54,320 km', 'Registrado hoy'),
+      ('Kilometraje', '${AppFormatters.formatKm(vehiculo.kilometrajeActual)} km', 'Odómetro actual'),
       ('Próximo servicio', 'En 38 días', 'Cambio de aceite'),
       ('Gasto del mes', '\$4,200 MXN', 'Noviembre 2026'),
     ];

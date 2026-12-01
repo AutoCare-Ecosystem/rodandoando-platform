@@ -1,19 +1,131 @@
 import 'package:flutter/material.dart';
+
+import '../../core/models/servicio.dart';
+import '../../core/models/usuario.dart';
+import '../../core/models/vehiculo.dart';
+import '../../core/repositories/exceptions.dart';
+import '../../core/services/app_session_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/models/servicio.dart';
-import '../../widgets/common/torque_card.dart';
+import '../../core/utils/formatters.dart';
 import '../../widgets/common/estado_badge.dart';
+import '../../widgets/common/integridad_hash_badge.dart';
+import '../../widgets/common/torque_card.dart';
+import '../../widgets/taller/orden_servicio_modals.dart';
+import '../vehiculo_detalle/vehiculo_detalle_screen.dart';
 
-/// Pantalla 5 — Detalle de Servicio Certificado.
+/// Vista compartida de Detalle de Servicio / Orden (`servicio_taller`).
 ///
-/// Desglose completo: estado, costo, piezas y mano de obra, adjuntos,
-/// taller de confianza y próximo servicio.
-class DetalleServicioScreen extends StatelessWidget {
+/// Parametrizada por `rol`:
+/// - `CONDUCTOR`: vista de lectura con desglose, taller, `fn_calcular_costo_por_km` y verificación `hash_integridad`.
+/// - `TALLER`: añade datos del propietario (`usuario`), acceso al expediente del vehículo y acciones
+///   operativas (`Iniciar atención` y `sp_cerrar_orden_taller`).
+class DetalleServicioScreen extends StatefulWidget {
   final Servicio servicio;
+  final RolUsuario rol;
+  final AppSessionController? controller;
 
-  const DetalleServicioScreen({super.key, required this.servicio});
+  const DetalleServicioScreen({
+    super.key,
+    required this.servicio,
+    this.rol = RolUsuario.conductor,
+    this.controller,
+  });
+
+  @override
+  State<DetalleServicioScreen> createState() => _DetalleServicioScreenState();
+}
+
+class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
+  late Servicio _servicio;
+  Vehiculo? _vehiculo;
+  double _costoPorKm = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _servicio = widget.servicio;
+    _cargarContexto();
+  }
+
+  Future<void> _cargarContexto() async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+
+    final matches = ctrl.servicios.where((s) => s.idServicio == _servicio.idServicio);
+    final srv = matches.isNotEmpty ? matches.first : _servicio;
+    final veh = ctrl.vehiculoPorId(srv.idVehiculo);
+    final costoKm = await ctrl.obtenerCostoPorKm(srv.idVehiculo);
+
+    if (mounted) {
+      setState(() {
+        _servicio = srv;
+        _vehiculo = veh;
+        _costoPorKm = costoKm;
+      });
+    }
+  }
+
+  Future<void> _iniciarAtencion() async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    try {
+      final updated = await ctrl.iniciarOrdenTaller(_servicio.idServicio);
+      if (mounted) {
+        setState(() => _servicio = updated);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La orden está en proceso.')));
+      }
+    } on DomainValidationException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
+  Future<void> _cerrarOrden() async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    final cerrada = await mostrarModalCerrarOrdenTaller(
+      context,
+      controller: ctrl,
+      servicio: _servicio,
+      vehiculo: _vehiculo,
+    );
+    if (cerrada != null && mounted) {
+      await _cargarContexto();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Orden #${cerrada.idServicio} finalizada. Comprobante verificado.')),
+        );
+      }
+    }
+  }
+
+  void _abrirVehiculo() {
+    final v = _vehiculo ??
+        Vehiculo(
+          id: _servicio.idVehiculo.toString(),
+          idVehiculo: _servicio.idVehiculo,
+          vin: _servicio.vehiculoVin ?? 'SIN-VIN',
+          marca: _servicio.vehiculoResumen ?? 'Vehículo',
+          modelo: '#${_servicio.idVehiculo}',
+          anio: 2020,
+          kilometrajeActual: _servicio.kilometraje,
+          regionId: _servicio.regionId,
+          propietarioNombre: _servicio.propietarioNombre,
+          propietarioEmail: _servicio.propietarioEmail,
+        );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VehiculoDetalleScreen(
+          vehiculo: v,
+          rol: widget.rol,
+          controller: widget.controller,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +133,7 @@ class DetalleServicioScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
-        title: const Text('Detalle de servicio'),
+        title: Text('Orden #${_servicio.idServicio}'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
@@ -63,34 +175,67 @@ class DetalleServicioScreen extends StatelessWidget {
 
   Widget _buildHeader(BuildContext context, bool showButton) {
     final tt = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
+    final isTaller = widget.rol == RolUsuario.taller;
+    final puedeCerrar = isTaller && widget.controller != null && _servicio.estado != EstadoServicio.completado;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'SERVICIOS / HISTORIAL',
+          isTaller ? 'TALLER / ORDEN DE SERVICIO' : 'SERVICIOS / HISTORIAL',
           style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Expanded(
-              child: Text('Detalle de servicio.', style: tt.displayLarge?.copyWith(fontSize: showButton ? 40 : 32)),
-            ),
-            if (showButton)
-              OutlinedButton.icon(
-                onPressed: () {},
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: cs.surface,
-                  side: BorderSide(color: cs.outline),
-                ),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Editar mantenimiento'),
+              child: Text(
+                'Detalle de servicio.',
+                style: tt.displayLarge?.copyWith(fontSize: showButton ? 40 : 32),
               ),
+            ),
+            if (showButton && puedeCerrar) ...[
+              if (_servicio.estado == EstadoServicio.pendiente) ...[
+                OutlinedButton.icon(
+                  onPressed: _iniciarAtencion,
+                  icon: const Icon(Icons.play_arrow_outlined, size: 18),
+                  label: const Text('Iniciar atención'),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              ElevatedButton.icon(
+                onPressed: _cerrarOrden,
+                icon: const Icon(Icons.check_circle_outline, size: 18),
+                label: const Text('Cerrar orden'),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
         Text('La tranquilidad también está en los detalles.', style: tt.bodyMedium),
+        if (!showButton && puedeCerrar) ...[
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              if (_servicio.estado == EstadoServicio.pendiente) ...[
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _iniciarAtencion,
+                    child: const Text('Iniciar'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+              ],
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _cerrarOrden,
+                  icon: const Icon(Icons.check_circle_outline, size: 18),
+                  label: const Text('Cerrar orden'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -100,9 +245,9 @@ class DetalleServicioScreen extends StatelessWidget {
       children: [
         _buildResumen(context),
         const SizedBox(height: AppSpacing.xl),
-        _buildTablaPiezas(context),
+        _buildDiagnostico(context),
         const SizedBox(height: AppSpacing.xl),
-        _buildNotas(context),
+        _buildTablaDesglose(context),
       ],
     );
   }
@@ -110,54 +255,101 @@ class DetalleServicioScreen extends StatelessWidget {
   Widget _buildResumen(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final vehLabel = _servicio.vehiculoResumen ?? 'Vehículo #${_servicio.idVehiculo}';
+
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          EstadoBadge(estado: servicio.estado, highlighted: true),
+          EstadoBadge(estado: _servicio.estado, highlighted: true),
           const SizedBox(height: AppSpacing.lg),
-          Text(servicio.titulo, style: tt.displayMedium),
+          Text(_servicio.titulo, style: tt.displayMedium),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            '${servicio.fecha}   /   ${_formatKm(servicio.kilometraje)} km   /   Mercedes-Benz',
+            '${_servicio.fecha}   /   ${AppFormatters.formatKm(_servicio.kilometraje)} km   /   $vehLabel',
             style: tt.bodyMedium,
           ),
+          if (_servicio.vehiculoVin != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text('VIN: ${_servicio.vehiculoVin}', style: tt.bodySmall),
+          ],
           const SizedBox(height: AppSpacing.lg),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
             children: [
-              Text(
-                '\$${servicio.costoEstimado.toStringAsFixed(2)}',
-                style: TextStyle(fontSize: 36, fontWeight: FontWeight.w700, color: cs.onSurface),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    AppFormatters.formatMxn(_servicio.costoEstimado),
+                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: cs.onSurface),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      _servicio.estado == EstadoServicio.completado ? 'MXN · certificado' : 'MXN · estimado',
+                      style: tt.bodyMedium,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSpacing.md),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text('MXN · pagado', style: tt.bodyMedium),
+              TextButton(
+                onPressed: _abrirVehiculo,
+                child: const Text('Ver expediente del vehículo →'),
               ),
-              const Spacer(),
-              Text('Pago registrado  ✓', style: tt.bodySmall),
             ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          IntegridadHashBadge(
+            folioServicio: _servicio.idServicio.toString(),
+            verificado: _servicio.hashVerificado,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildTablaPiezas(BuildContext context) {
+  Widget _buildDiagnostico(BuildContext context) {
     final tt = Theme.of(context).textTheme;
-    final piezas = [
-      ('Aceite sintético 5W-40 · 5 L', 650.00),
-      ('Filtro de aceite', 350.00),
-      ('Mano de obra', 250.00),
+    return TorqueCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('DIAGNÓSTICO', style: tt.labelSmall),
+          const SizedBox(height: AppSpacing.sm),
+          Text('Detalle operativo', style: tt.headlineMedium),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            (_servicio.diagnostico ?? '').isNotEmpty
+                ? _servicio.diagnostico!
+                : 'Sin observaciones técnicas registradas todavía.',
+            style: tt.bodyMedium,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTablaDesglose(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final total = _servicio.costoEstimado;
+    final manoObra = total * 0.30;
+    final insumos = total - manoObra;
+    final conceptos = [
+      ('Insumos y refacciones (${_servicio.titulo})', insumos),
+      ('Mano de obra especializada', manoObra),
     ];
-    final total = piezas.fold<double>(0, (sum, p) => sum + p.$2);
 
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Piezas y mano de obra', style: tt.headlineMedium),
+          Text('Desglose del servicio', style: tt.headlineMedium),
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
@@ -166,43 +358,28 @@ class DetalleServicioScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          ...piezas.map((p) => Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(p.$1, style: tt.bodyLarge?.copyWith(fontSize: 14))),
-                        Text('\$${p.$2.toStringAsFixed(2)}', style: tt.bodyLarge?.copyWith(fontSize: 14)),
-                      ],
-                    ),
+          ...conceptos.map(
+            (p) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(p.$1, style: tt.bodyLarge?.copyWith(fontSize: 14))),
+                      Text(AppFormatters.formatMxn(p.$2), style: tt.bodyLarge?.copyWith(fontSize: 14)),
+                    ],
                   ),
-                  const Divider(),
-                ],
-              )),
+                ),
+                const Divider(),
+              ],
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
-              Expanded(child: Text('Total (IVA incluido)', style: tt.titleSmall)),
-              Text('\$${total.toStringAsFixed(2)}', style: tt.headlineMedium),
+              Expanded(child: Text('Costo total', style: tt.titleSmall)),
+              Text(AppFormatters.formatMxn(total), style: tt.headlineMedium),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNotas(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
-    return TorqueCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Un detalle más.', style: tt.headlineMedium),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Se revisaron niveles, mangueras y juntas del motor. Todo en orden.',
-            style: tt.bodyMedium,
           ),
         ],
       ),
@@ -210,114 +387,88 @@ class DetalleServicioScreen extends StatelessWidget {
   }
 
   Widget _buildPanelLateral(BuildContext context) {
+    final isTaller = widget.rol == RolUsuario.taller;
     return Column(
       children: [
-        _buildTaller(context),
+        if (isTaller) ...[
+          _buildPropietarioCard(context),
+          const SizedBox(height: AppSpacing.xl),
+        ],
+        _buildCostoPorKmCard(context),
         const SizedBox(height: AppSpacing.xl),
-        _buildAdjuntos(context),
-        const SizedBox(height: AppSpacing.xl),
-        _buildProximoServicio(context),
+        _buildTallerCard(context),
       ],
     );
   }
 
-  Widget _buildTaller(BuildContext context) {
+  Widget _buildPropietarioCard(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('TALLER', style: tt.labelSmall),
+          Text('CLIENTE / VEHÍCULO', style: tt.labelSmall),
           const SizedBox(height: AppSpacing.md),
-          Text('Mecánica Sanremo', style: tt.headlineMedium),
-          const SizedBox(height: AppSpacing.sm),
-          Text('Tu clásico, en buenas manos.', style: tt.bodyMedium),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Av. Insurgentes Sur 1280, CDMX', style: tt.bodySmall),
-          const SizedBox(height: AppSpacing.xl),
-          const Text(
-            'Ver información del taller →',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.rojoMazda),
-          ),
+          Text(_servicio.propietarioNombre ?? 'Conductor registrado', style: tt.headlineMedium),
+          if (_servicio.propietarioEmail != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(_servicio.propietarioEmail!, style: tt.bodySmall),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          const Divider(),
+          const SizedBox(height: AppSpacing.md),
+          Text(_servicio.vehiculoResumen ?? 'Vehículo #${_servicio.idVehiculo}', style: tt.titleSmall),
+          if (_vehiculo != null)
+            Text(
+              'Odómetro actual del vehículo: ${AppFormatters.formatKm(_vehiculo!.kilometrajeActual)} km',
+              style: tt.bodySmall,
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildAdjuntos(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
-    return TorqueCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Adjuntos', style: tt.headlineMedium),
-          const SizedBox(height: AppSpacing.lg),
-          _adjuntoItem(context, 'PDF', 'Factura del servicio', 'factura_071126.pdf · 245 KB'),
-          const SizedBox(height: AppSpacing.md),
-          _adjuntoItem(context, 'JPG', 'Orden de trabajo', 'orden_servicio.jpg · 1.2 MB'),
-        ],
-      ),
-    );
-  }
-
-  Widget _adjuntoItem(BuildContext context, String tipo, String nombre, String detalle) {
+  Widget _buildCostoPorKmCard(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Container(
-          width: 38,
-          height: 32,
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: cs.outline, width: 0.6),
-          ),
-          child: Center(
-            child: Text(tipo, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.rojoMazda)),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(nombre, style: tt.bodyLarge?.copyWith(fontSize: 14)),
-              Text(detalle, style: tt.bodySmall),
-            ],
-          ),
-        ),
-        Text('↓', style: tt.headlineMedium),
-      ],
-    );
-  }
+    final displayValor = widget.controller != null ? _costoPorKm : 2.85;
 
-  Widget _buildProximoServicio(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'PRÓXIMO SERVICIO',
-            style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
-          ),
+          Text('Costo por kilómetro', style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600)),
           const SizedBox(height: AppSpacing.md),
-          Text('En 750 km', style: tt.displayMedium),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Ya tienes un recordatorio activo.', style: tt.bodySmall),
+          Text(
+            '${AppFormatters.formatMxn(displayValor, decimals: 4)} MXN/km',
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: cs.onSurface),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Costo acumulado por kilómetro recorrido para el vehículo #${_servicio.idVehiculo}.',
+            style: tt.bodySmall,
+          ),
         ],
       ),
     );
   }
 
-  String _formatKm(int km) {
-    final str = km.toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < str.length; i++) {
-      if (i > 0 && (str.length - i) % 3 == 0) buffer.write(',');
-      buffer.write(str[i]);
-    }
-    return buffer.toString();
+  Widget _buildTallerCard(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return TorqueCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('TALLER ASIGNADO', style: tt.labelSmall),
+          const SizedBox(height: AppSpacing.md),
+          Text(_servicio.taller, style: tt.headlineMedium),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            _servicio.tallerDireccion ?? 'Dirección no disponible',
+            style: tt.bodySmall,
+          ),
+        ],
+      ),
+    );
   }
 }

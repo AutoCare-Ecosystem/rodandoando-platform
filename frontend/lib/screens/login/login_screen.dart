@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/models/usuario.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../widgets/common/brand_logo.dart';
@@ -6,17 +7,35 @@ import '../../widgets/common/torque_card.dart';
 import '../../widgets/common/torque_text_field.dart';
 import '../registro/registro_screen.dart';
 
+typedef LoginSubmitCallback = Future<void> Function({
+  required String email,
+  required RolUsuario rol,
+  required int regionId,
+});
+
+typedef RegisterSubmitCallback = Future<void> Function({
+  required String nombre,
+  required String email,
+  required RolUsuario rol,
+  required int regionId,
+  String? tallerNombre,
+  String? tallerDireccion,
+  String? tallerTelefono,
+});
+
 /// Pantalla 1 — Acceso y Selección de Rol (LoginScreen).
 ///
 /// Autenticación unificada con selección de perfil (CONDUCTOR o TALLER).
 /// Columna única en móvil (vertical y horizontal), dos columnas en tablet/escritorio.
 class LoginScreen extends StatefulWidget {
-  final VoidCallback onLogin;
+  final LoginSubmitCallback onLogin;
+  final RegisterSubmitCallback? onRegister;
   final VoidCallback? onToggleTheme;
 
   const LoginScreen({
     super.key,
     required this.onLogin,
+    this.onRegister,
     this.onToggleTheme,
   });
 
@@ -30,7 +49,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passCtrl = TextEditingController();
   final _emailFocus = FocusNode();
   final _passFocus = FocusNode();
-  String _rolSeleccionado = 'conductor';
+  RolUsuario _rolSeleccionado = RolUsuario.conductor;
+  bool _enviando = false;
 
   @override
   void dispose() {
@@ -41,9 +61,18 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _submit() {
-    if (_formKey.currentState!.validate()) {
-      widget.onLogin();
+  Future<void> _submit() async {
+    if (_formKey.currentState!.validate() && !_enviando) {
+      setState(() => _enviando = true);
+      try {
+        await widget.onLogin(
+          email: _emailCtrl.text.trim(),
+          rol: _rolSeleccionado,
+          regionId: RegionOperativa.zonaNorte,
+        );
+      } finally {
+        if (mounted) setState(() => _enviando = false);
+      }
     }
   }
 
@@ -51,9 +80,29 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => RegistroScreen(
-          onRegister: () {
-            Navigator.of(context).pop();
-            widget.onLogin();
+          onRegister: ({
+            required String nombre,
+            required String email,
+            required RolUsuario rol,
+            required int regionId,
+            String? tallerNombre,
+            String? tallerDireccion,
+            String? tallerTelefono,
+          }) async {
+            if (widget.onRegister != null) {
+              await widget.onRegister!(
+                nombre: nombre,
+                email: email,
+                rol: rol,
+                regionId: regionId,
+                tallerNombre: tallerNombre,
+                tallerDireccion: tallerDireccion,
+                tallerTelefono: tallerTelefono,
+              );
+            } else {
+              await widget.onLogin(email: email, rol: rol, regionId: regionId);
+            }
+            if (mounted) Navigator.of(context).pop();
           },
           onToggleTheme: widget.onToggleTheme,
         ),
@@ -174,12 +223,17 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           Text('Bienvenido', style: tt.displayMedium),
           const SizedBox(height: AppSpacing.xs),
-          Text('Inicia sesión para acceder a tu garaje.', style: tt.bodyMedium),
+          Text(
+            _rolSeleccionado == RolUsuario.taller
+                ? 'Inicia sesión para gestionar órdenes de tu taller.'
+                : 'Inicia sesión para acceder a tu garaje.',
+            style: tt.bodyMedium,
+          ),
           const SizedBox(height: AppSpacing.xl),
 
           TorqueTextField(
             label: 'Correo electrónico',
-            hint: 'tu@correo.com',
+            hint: _rolSeleccionado == RolUsuario.taller ? 'taller@rodando.com' : 'tu@correo.com',
             controller: _emailCtrl,
             focusNode: _emailFocus,
             keyboardType: TextInputType.emailAddress,
@@ -209,15 +263,15 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
-              Expanded(child: _rolChip(context, 'CONDUCTOR', 'conductor')),
+              Expanded(child: _rolChip(context, 'CONDUCTOR', RolUsuario.conductor)),
               const SizedBox(width: AppSpacing.md),
-              Expanded(child: _rolChip(context, 'TALLER', 'taller')),
+              Expanded(child: _rolChip(context, 'TALLER', RolUsuario.taller)),
             ],
           ),
           const SizedBox(height: AppSpacing.xl),
 
           ElevatedButton(
-            onPressed: _submit,
+            onPressed: _enviando ? null : _submit,
             child: const Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
               child: Text('Iniciar sesión'),
@@ -249,7 +303,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _rolChip(BuildContext context, String label, String value) {
+  Widget _rolChip(BuildContext context, String label, RolUsuario value) {
     final isSelected = _rolSeleccionado == value;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
@@ -284,4 +338,5 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+
 }

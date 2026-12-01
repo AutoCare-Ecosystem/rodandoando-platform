@@ -1,25 +1,38 @@
 import 'package:flutter/material.dart';
+
+import '../core/models/usuario.dart';
+import '../core/services/app_session_controller.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_theme.dart';
-import '../screens/garaje/garaje_screen.dart';
-import '../screens/servicios/servicios_screen.dart';
-import '../screens/gastos/gastos_screen.dart';
 import '../screens/alta_vehiculo/alta_vehiculo_screen.dart';
+import '../screens/garaje/garaje_screen.dart';
+import '../screens/gastos/gastos_screen.dart';
+import '../screens/perfil/perfil_screen.dart';
+import '../screens/servicios/servicios_screen.dart';
+import '../screens/taller/taller_dashboard_screen.dart';
+import '../screens/taller/vehiculos_zona_screen.dart';
 import '../widgets/common/brand_logo.dart';
+import '../widgets/taller/orden_servicio_modals.dart';
 
-/// Shell de navegación principal — se adapta a 3 tamaños según Figma:
+/// Shell de navegación principal parametrizado por rol (`CONDUCTOR` y `TALLER`).
+///
+/// Se adapta a 3 tamaños:
 /// - Móvil (< 600px): Barra superior + NavigationBar inferior
 /// - Tablet (600px..1024px): Rail lateral compacto de iconos
-/// - PC (>= 1024px): Sidebar completo con Mi Garaje + TopBar
+/// - PC (>= 1024px): Sidebar completo + TopBar
 class AppShell extends StatefulWidget {
+  final AppSessionController controller;
   final ThemeMode themeMode;
   final VoidCallback onToggleTheme;
+  final VoidCallback onLogout;
 
   const AppShell({
     super.key,
+    required this.controller,
     required this.themeMode,
     required this.onToggleTheme,
+    required this.onLogout,
   });
 
   @override
@@ -30,11 +43,18 @@ class _AppShellState extends State<AppShell> {
   int _currentIndex = 0;
   bool _showAltaVehiculo = false;
 
-  static const _destinations = [
+  static const _conductorDestinations = [
     NavigationDestination(icon: Icon(Icons.garage_outlined), selectedIcon: Icon(Icons.garage), label: 'Garaje'),
     NavigationDestination(icon: Icon(Icons.build_outlined), selectedIcon: Icon(Icons.build), label: 'Servicios'),
     NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Gastos'),
     NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
+  ];
+
+  static const _tallerDestinations = [
+    NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Panel'),
+    NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: 'Órdenes'),
+    NavigationDestination(icon: Icon(Icons.directions_car_outlined), selectedIcon: Icon(Icons.directions_car), label: 'Vehículos'),
+    NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Perfil'),
   ];
 
   void _selectTab(int index) {
@@ -50,21 +70,75 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
-  Widget get _currentScreen {
-    if (_showAltaVehiculo) {
-      return const AltaVehiculoScreen();
+  Future<void> _openNuevaOrdenTaller() async {
+    final creada = await mostrarModalRegistrarServicioTaller(context, controller: widget.controller);
+    if (creada != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Orden #${creada.idServicio} registrada como pendiente.')),
+      );
     }
+  }
+
+  Widget get _currentScreen {
+    final isTaller = widget.controller.rol == RolUsuario.taller;
+
+    if (!isTaller && _showAltaVehiculo) {
+      return AltaVehiculoScreen(
+        controller: widget.controller,
+        onRegistered: () => _selectTab(0),
+      );
+    }
+
+    if (isTaller) {
+      return switch (_currentIndex) {
+        0 => TallerDashboardScreen(
+            controller: widget.controller,
+            onIrAOrdenes: () => _selectTab(1),
+          ),
+        1 => ServiciosScreen(
+            rol: RolUsuario.taller,
+            controller: widget.controller,
+          ),
+        2 => VehiculosZonaScreen(controller: widget.controller),
+        3 => PerfilScreen(
+            controller: widget.controller,
+            themeMode: widget.themeMode,
+            onToggleTheme: widget.onToggleTheme,
+            onLogout: widget.onLogout,
+          ),
+        _ => TallerDashboardScreen(
+            controller: widget.controller,
+            onIrAOrdenes: () => _selectTab(1),
+          ),
+      };
+    }
+
     return switch (_currentIndex) {
-      0 => GarajeScreen(onAddVehicle: _openAltaVehiculo),
-      1 => const ServiciosScreen(),
+      0 => GarajeScreen(onAddVehicle: _openAltaVehiculo, controller: widget.controller),
+      1 => ServiciosScreen(rol: RolUsuario.conductor, controller: widget.controller),
       2 => const GastosScreen(),
-      3 => const AltaVehiculoScreen(),
-      _ => GarajeScreen(onAddVehicle: _openAltaVehiculo),
+      3 => PerfilScreen(
+          controller: widget.controller,
+          themeMode: widget.themeMode,
+          onToggleTheme: widget.onToggleTheme,
+          onLogout: widget.onLogout,
+        ),
+      _ => GarajeScreen(onAddVehicle: _openAltaVehiculo, controller: widget.controller),
     };
   }
 
   String get _breadcrumb {
-    if (_showAltaVehiculo) return 'Añadir vehículo';
+    final isTaller = widget.controller.rol == RolUsuario.taller;
+    if (!isTaller && _showAltaVehiculo) return 'Añadir vehículo';
+    if (isTaller) {
+      return switch (_currentIndex) {
+        0 => 'Panel Taller',
+        1 => 'Órdenes de servicio',
+        2 => 'Vehículos de clientes',
+        3 => 'Perfil y Establecimiento',
+        _ => 'Panel Taller',
+      };
+    }
     return switch (_currentIndex) {
       0 => 'Garaje',
       1 => 'Servicios',
@@ -79,71 +153,75 @@ class _AppShellState extends State<AppShell> {
     final cs = Theme.of(context).colorScheme;
     final bg = Theme.of(context).scaffoldBackgroundColor;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final isDesktop = width >= AppTheme.desktopBreakpoint;
-        final isTablet = width >= AppTheme.mobileBreakpoint && !isDesktop;
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final isTaller = widget.controller.rol == RolUsuario.taller;
+        final destinations = isTaller ? _tallerDestinations : _conductorDestinations;
 
-        if (isDesktop || isTablet) {
-          return Scaffold(
-            backgroundColor: bg,
-            body: Row(
-              children: [
-                if (isDesktop) _buildSidebar(context) else _buildTabletRail(context),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  child: Column(
-                    children: [
-                      _buildTopBar(context),
-                      const Divider(height: 1),
-                      Expanded(child: _currentScreen),
-                    ],
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final isDesktop = width >= AppTheme.desktopBreakpoint;
+            final isTablet = width >= AppTheme.mobileBreakpoint && !isDesktop;
+
+            if (isDesktop || isTablet) {
+              return Scaffold(
+                backgroundColor: bg,
+                body: Row(
+                  children: [
+                    if (isDesktop) _buildSidebar(context, isTaller) else _buildTabletRail(context, isTaller),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          _buildTopBar(context),
+                          const Divider(height: 1),
+                          Expanded(child: _currentScreen),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            // ── Móvil (< 600px) ──
+            return Scaffold(
+              backgroundColor: bg,
+              appBar: AppBar(
+                backgroundColor: cs.surface,
+                titleSpacing: AppSpacing.lg,
+                title: const BrandLogo(fontSize: 16),
+                actions: [
+                  IconButton(
+                    tooltip: widget.themeMode == ThemeMode.dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
+                    icon: Icon(
+                      widget.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                    ),
+                    onPressed: widget.onToggleTheme,
                   ),
+                ],
+                bottom: const PreferredSize(
+                  preferredSize: Size.fromHeight(1),
+                  child: Divider(height: 1),
                 ),
-              ],
-            ),
-          );
-        }
-
-        // ── Móvil (< 600px) ──
-        return Scaffold(
-          backgroundColor: bg,
-          appBar: AppBar(
-            backgroundColor: cs.surface,
-            titleSpacing: AppSpacing.lg,
-            title: const BrandLogo(fontSize: 16),
-            actions: [
-              IconButton(
-                tooltip: widget.themeMode == ThemeMode.dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
-                icon: Icon(
-                  widget.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                ),
-                onPressed: widget.onToggleTheme,
               ),
-              IconButton(
-                icon: const Icon(Icons.notifications_outlined),
-                onPressed: () {},
+              body: _currentScreen,
+              bottomNavigationBar: NavigationBar(
+                selectedIndex: _currentIndex,
+                onDestinationSelected: _selectTab,
+                destinations: destinations,
               ),
-            ],
-            bottom: const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1),
-            ),
-          ),
-          body: _currentScreen,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _currentIndex,
-            onDestinationSelected: _selectTab,
-            destinations: _destinations,
-          ),
+            );
+          },
         );
       },
     );
   }
 
   // ── Rail compacto para Tablet (600px..1024px) ──
-  Widget _buildTabletRail(BuildContext context) {
+  Widget _buildTabletRail(BuildContext context, bool isTaller) {
     final cs = Theme.of(context).colorScheme;
     return Container(
       width: 76,
@@ -167,10 +245,17 @@ class _AppShellState extends State<AppShell> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
-                    _tabletNavItem(context, 0, Icons.garage_outlined, Icons.garage, 'Garaje'),
-                    _tabletNavItem(context, 1, Icons.build_outlined, Icons.build, 'Servicios'),
-                    _tabletNavItem(context, 2, Icons.bar_chart_outlined, Icons.bar_chart, 'Gastos'),
-                    _tabletNavItem(context, 3, Icons.person_outline, Icons.person, 'Perfil'),
+                    if (isTaller) ...[
+                      _tabletNavItem(context, 0, Icons.dashboard_outlined, Icons.dashboard, 'Panel'),
+                      _tabletNavItem(context, 1, Icons.assignment_outlined, Icons.assignment, 'Órdenes'),
+                      _tabletNavItem(context, 2, Icons.directions_car_outlined, Icons.directions_car, 'Vehículos'),
+                      _tabletNavItem(context, 3, Icons.storefront_outlined, Icons.storefront, 'Perfil'),
+                    ] else ...[
+                      _tabletNavItem(context, 0, Icons.garage_outlined, Icons.garage, 'Garaje'),
+                      _tabletNavItem(context, 1, Icons.build_outlined, Icons.build, 'Servicios'),
+                      _tabletNavItem(context, 2, Icons.bar_chart_outlined, Icons.bar_chart, 'Gastos'),
+                      _tabletNavItem(context, 3, Icons.person_outline, Icons.person, 'Perfil'),
+                    ],
                     const Spacer(),
                     IconButton(
                       tooltip: widget.themeMode == ThemeMode.dark ? 'Modo claro' : 'Modo oscuro',
@@ -218,10 +303,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   // ── Sidebar completo para PC (>= 1024px) ──
-  Widget _buildSidebar(BuildContext context) {
+  Widget _buildSidebar(BuildContext context, bool isTaller) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final bg = Theme.of(context).scaffoldBackgroundColor;
+    final usuario = widget.controller.usuario;
+    final taller = widget.controller.taller;
+    final vehPrincipal = widget.controller.vehiculos.isNotEmpty ? widget.controller.vehiculos.first : null;
 
     return Container(
       width: 232,
@@ -241,14 +329,24 @@ class _AppShellState extends State<AppShell> {
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-                      child: Text('TU ESPACIO, TU CAMINO', style: tt.labelSmall),
+                      child: Text(
+                        isTaller ? 'OPERACIÓN DE TALLER' : 'TU ESPACIO, TU CAMINO',
+                        style: tt.labelSmall,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.xxl),
 
-                    _navItem(context, 0, Icons.grid_view_outlined, Icons.grid_view, 'Garaje'),
-                    _navItem(context, 1, Icons.build_outlined, Icons.build, 'Servicios'),
-                    _navItem(context, 2, Icons.bar_chart_outlined, Icons.bar_chart, 'Gastos'),
-                    _navItem(context, 3, Icons.person_outline, Icons.person, 'Perfil'),
+                    if (isTaller) ...[
+                      _navItem(context, 0, Icons.dashboard_outlined, Icons.dashboard, 'Panel'),
+                      _navItem(context, 1, Icons.assignment_outlined, Icons.assignment, 'Órdenes'),
+                      _navItem(context, 2, Icons.directions_car_outlined, Icons.directions_car, 'Vehículos'),
+                      _navItem(context, 3, Icons.storefront_outlined, Icons.storefront, 'Perfil'),
+                    ] else ...[
+                      _navItem(context, 0, Icons.grid_view_outlined, Icons.grid_view, 'Garaje'),
+                      _navItem(context, 1, Icons.build_outlined, Icons.build, 'Servicios'),
+                      _navItem(context, 2, Icons.bar_chart_outlined, Icons.bar_chart, 'Gastos'),
+                      _navItem(context, 3, Icons.person_outline, Icons.person, 'Perfil'),
+                    ],
 
                     const SizedBox(height: AppSpacing.xxl),
                     Padding(
@@ -256,7 +354,7 @@ class _AppShellState extends State<AppShell> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('MI GARAJE', style: tt.labelSmall),
+                          Text(isTaller ? 'MI TALLER' : 'MI GARAJE', style: tt.labelSmall),
                           const SizedBox(height: AppSpacing.md),
                           Container(
                             width: double.infinity,
@@ -266,23 +364,35 @@ class _AppShellState extends State<AppShell> {
                               borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
                               border: Border.all(color: cs.outline),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Mercedes-Benz', style: tt.titleSmall),
-                                const SizedBox(height: AppSpacing.xs),
-                                Text('190E 2.5-16 Evo II · 1990', style: tt.bodySmall),
-                              ],
-                            ),
+                            child: isTaller
+                                ? Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(taller?.nombre ?? 'Taller autorizado', style: tt.titleSmall),
+                                    ],
+                                  )
+                                : Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(vehPrincipal?.marca ?? 'Mercedes-Benz', style: tt.titleSmall),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      Text(
+                                        vehPrincipal != null
+                                            ? '${vehPrincipal.modelo} · ${vehPrincipal.anio}'
+                                            : '190E 2.5-16 Evo II · 1990',
+                                        style: tt.bodySmall,
+                                      ),
+                                    ],
+                                  ),
                           ),
                           const SizedBox(height: AppSpacing.md),
                           InkWell(
-                            onTap: _openAltaVehiculo,
+                            onTap: isTaller ? _openNuevaOrdenTaller : _openAltaVehiculo,
                             borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                               child: Text(
-                                '+  Añadir vehículo',
+                                isTaller ? '+  Nueva orden' : '+  Añadir vehículo',
                                 style: tt.bodySmall?.copyWith(
                                   fontWeight: FontWeight.w600,
                                   color: _showAltaVehiculo ? AppColors.rojoMazda : null,
@@ -303,11 +413,17 @@ class _AppShellState extends State<AppShell> {
                         children: [
                           Text('●  Todo bajo control', style: tt.bodySmall),
                           const SizedBox(height: AppSpacing.md),
-                          Text('Centro de ayuda  →', style: tt.bodySmall),
+                          InkWell(
+                            onTap: widget.onLogout,
+                            child: Text('Cerrar sesión  →', style: tt.bodySmall),
+                          ),
                           const SizedBox(height: AppSpacing.xl),
-                          Text('Alex Morgan', style: tt.titleSmall),
+                          Text(usuario?.nombre ?? 'Alex Morgan', style: tt.titleSmall),
                           const SizedBox(height: AppSpacing.xs),
-                          Text('Conductor apasionado', style: tt.bodySmall),
+                          Text(
+                            isTaller ? 'Taller certificado' : 'Conductor apasionado',
+                            style: tt.bodySmall,
+                          ),
                         ],
                       ),
                     ),
@@ -351,7 +467,7 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
           if (width >= 900) ...[
-            Text('Martes, 10 de noviembre de 2026', style: tt.bodySmall),
+            Text('Martes, 1 de diciembre de 2026', style: tt.bodySmall),
             const SizedBox(width: AppSpacing.lg),
           ],
           IconButton(
