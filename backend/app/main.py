@@ -1,0 +1,81 @@
+"""FastAPI application entrypoint with security middlewares, rate limit, and CORS."""
+
+import time
+from collections import defaultdict, deque
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.core.config import get_settings
+from app.db.mongodb import close_mongo_client
+from app.db.postgres import close_all_engines
+from app.routers import analytics, auth, bitacora, talleres, vehiculos
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Manage startup and graceful shutdown of DB connection pools."""
+    yield
+    await close_all_engines()
+    close_mongo_client()
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    settings = get_settings()
+    app = FastAPI(
+        title=settings.app_name,
+        version="1.0.0",
+        description="API REST multiplataforma y distribuida para RodandoAndo.",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+
+    request_log: dict[str, deque[float]] = defaultdict(deque)
+
+    @app.middleware("http")
+    async def security_and_rate_limit_middleware(request: Request, call_next) -> Response:
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        window = settings.rate_limit_window_seconds
+        timestamps = request_log[client_ip]
+        while timestamps and now - timestamps[0] > window:
+            timestamps.popleft()
+
+        if len(timestamps) >= settings.rate_limit_requests:
+            return JSONResponse(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                content={"detail": "Límite de peticiones excedido. Intenta más tarde."},
+            )
+        timestamps.append(now)
+
+        response: Response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        return response
+
+    @app.get("/health", tags=["Sistema"])
+    async def health_check() -> dict[str, str]:
+        """Container healthcheck endpoint."""
+        return {"status": "ok", "service": settings.app_name}
+
+    app.include_router(auth.router)
+    app.include_router(vehiculos.router)
+    app.include_router(bitacora.router)
+    app.include_router(talleres.router)
+    app.include_router(analytics.router)
+
+    return app
+
+
+app = create_app()
