@@ -67,6 +67,13 @@ CREATE INDEX idx_servicio_vehiculo ON servicio_taller(id_vehiculo);
 CREATE INDEX idx_servicio_taller   ON servicio_taller(id_taller);
 CREATE INDEX idx_servicio_region   ON servicio_taller(region_id);
 
+-- Aislamiento horizontal: Nodo Sur solo admite region_id = 2
+ALTER TABLE usuario ADD CONSTRAINT chk_usuario_region_sur CHECK (region_id = 2);
+ALTER TABLE vehiculo ADD CONSTRAINT chk_vehiculo_region_sur CHECK (region_id = 2);
+ALTER TABLE taller ADD CONSTRAINT chk_taller_region_sur CHECK (region_id = 2);
+ALTER TABLE bitacora_personal ADD CONSTRAINT chk_bitacora_region_sur CHECK (region_id = 2);
+ALTER TABLE servicio_taller ADD CONSTRAINT chk_servicio_region_sur CHECK (region_id = 2);
+
 -- FUNCIONES ALMACENADAS (PL/pgSQL)
 
 CREATE OR REPLACE FUNCTION fn_calcular_costo_por_km(p_id_vehiculo INTEGER)
