@@ -1,7 +1,77 @@
-/// Categorías de gasto del vehículo.
+/// Categorías de gasto del vehículo (UI resumen Conductor).
 enum CategoriaGasto { combustible, mantenimiento, otros }
 
-/// Modelo de gasto registrado.
+/// Categorías de `bitacora_personal` en PostgreSQL (`CHECK (categoria IN (...))`).
+enum CategoriaBitacora {
+  gasolina('GASOLINA', 'Gasolina', CategoriaGasto.combustible),
+  refaccion('REFACCION', 'Refacción', CategoriaGasto.mantenimiento),
+  mantenimientoPropio('MANTENIMIENTO_PROPIO', 'Mantenimiento propio', CategoriaGasto.mantenimiento),
+  seguro('SEGURO', 'Seguro', CategoriaGasto.otros);
+
+  final String dbValue;
+  final String label;
+  final CategoriaGasto categoriaUi;
+
+  const CategoriaBitacora(this.dbValue, this.label, this.categoriaUi);
+
+  static CategoriaBitacora fromDb(String? value) {
+    return switch (value?.toUpperCase()) {
+      'REFACCION' => CategoriaBitacora.refaccion,
+      'MANTENIMIENTO_PROPIO' => CategoriaBitacora.mantenimientoPropio,
+      'SEGURO' => CategoriaBitacora.seguro,
+      _ => CategoriaBitacora.gasolina,
+    };
+  }
+}
+
+/// Modelo alineado 1:1 con la tabla `bitacora_personal` (exclusiva de CONDUCTOR).
+class BitacoraPersonal {
+  final int idRegistro;
+  final int idVehiculo;
+  final DateTime fecha;
+  final int kilometraje;
+  final CategoriaBitacora categoria;
+  final double monto;
+  final String? notas;
+  final int regionId;
+
+  const BitacoraPersonal({
+    required this.idRegistro,
+    required this.idVehiculo,
+    required this.fecha,
+    required this.kilometraje,
+    required this.categoria,
+    required this.monto,
+    this.notas,
+    required this.regionId,
+  });
+
+  factory BitacoraPersonal.fromJson(Map<String, dynamic> json) {
+    return BitacoraPersonal(
+      idRegistro: json['id_registro'] as int,
+      idVehiculo: json['id_vehiculo'] as int,
+      fecha: DateTime.parse(json['fecha'] as String),
+      kilometraje: json['kilometraje'] as int,
+      categoria: CategoriaBitacora.fromDb(json['categoria'] as String?),
+      monto: (json['monto'] as num).toDouble(),
+      notas: json['notas'] as String?,
+      regionId: json['region_id'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id_registro': idRegistro,
+        'id_vehiculo': idVehiculo,
+        'fecha': fecha.toIso8601String().split('T').first,
+        'kilometraje': kilometraje,
+        'categoria': categoria.dbValue,
+        'monto': monto,
+        'notas': notas,
+        'region_id': regionId,
+      };
+}
+
+/// Modelo de gasto registrado para la vista de finanzas del Conductor.
 class Gasto {
   final String id;
   final String concepto;

@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rodandoando_platform/core/models/servicio.dart';
+import 'package:rodandoando_platform/core/models/usuario.dart';
+import 'package:rodandoando_platform/core/repositories/exceptions.dart';
+import 'package:rodandoando_platform/core/services/app_session_controller.dart';
+import 'package:rodandoando_platform/core/utils/sha256.dart';
 import 'package:rodandoando_platform/main.dart';
 import 'package:rodandoando_platform/widgets/common/brand_logo.dart';
 
 void main() {
-  testWidgets('App arranca, mueve foco con Enter y navega a registro', (WidgetTester tester) async {
+  testWidgets('App arranca, mueve foco con Enter y navega a registro', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(const RodandoAndoApp());
     expect(find.byType(BrandLogo), findsOneWidget);
     expect(find.text('Bienvenido'), findsOneWidget);
@@ -32,7 +39,42 @@ void main() {
     expect(find.text('Crear cuenta'), findsNWidgets(2));
   });
 
-  testWidgets('Sin overflow en 320x640, 640x320, 390x844 y 844x390', (WidgetTester tester) async {
+  testWidgets(
+    'Login y registro no muestran zonas ni detalles de infraestructura',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const referenciasInternas = [
+        'Zona Norte',
+        'Zona Sur',
+        'region_id',
+        'PostgreSQL',
+        'MongoDB',
+        'Shard',
+        'SHA-256',
+        'Estatus DB',
+        'Hash de integridad',
+      ];
+
+      await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+      await tester.pumpAndSettle();
+      for (final referencia in referenciasInternas) {
+        expect(find.textContaining(referencia), findsNothing);
+      }
+
+      await tester.tap(find.text('¿No tienes cuenta? Regístrate'));
+      await tester.pumpAndSettle();
+      for (final referencia in referenciasInternas) {
+        expect(find.textContaining(referencia), findsNothing);
+      }
+    },
+  );
+
+  testWidgets('Sin overflow en 320x640, 640x320, 390x844 y 844x390', (
+    WidgetTester tester,
+  ) async {
     Future<void> checkSize(Size size) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
@@ -42,7 +84,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      // Inicia sesión y verifica AppShell + GarajeScreen sin overflow
+      // Inicia sesión como CONDUCTOR y verifica AppShell + GarajeScreen sin overflow
       final fields = find.byType(TextFormField);
       await tester.enterText(fields.at(0), 'alex@rodando.com');
       await tester.enterText(fields.at(1), '123456');
@@ -57,5 +99,187 @@ void main() {
     await checkSize(const Size(640, 320)); // Emulador compacto horizontal
     await checkSize(const Size(390, 844)); // Móvil vertical
     await checkSize(const Size(844, 390)); // Móvil horizontal
+  });
+
+  testWidgets(
+    'Flujo TALLER: login, dashboard, órdenes y perfil de establecimiento',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'taller.norte@rodando.com');
+      await tester.enterText(fields.at(1), '123456');
+      await tester.tap(find.text('TALLER'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mecánica Sanremo Norte'), findsWidgets);
+      expect(find.text('Servicios más solicitados'), findsOneWidget);
+      expect(find.textContaining('Zona Norte'), findsNothing);
+      expect(find.textContaining('Zona Sur'), findsNothing);
+      expect(find.textContaining('region_id'), findsNothing);
+
+      await tester.tap(find.text('Órdenes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Órdenes de servicio.'), findsOneWidget);
+
+      await tester.tap(find.text('Perfil'));
+      await tester.pumpAndSettle();
+      expect(find.text('DATOS DEL ESTABLECIMIENTO (TALLER)'), findsOneWidget);
+      expect(find.textContaining('Zona Norte'), findsNothing);
+      expect(find.textContaining('Zona Sur'), findsNothing);
+      expect(find.textContaining('region_id'), findsNothing);
+      expect(find.textContaining('PostgreSQL'), findsNothing);
+    },
+  );
+
+  test('Lógica PL/pgSQL equivalente: SHA-256, validación de odómetro y costo por km', () async {
+    // Vector estándar SHA-256 de "abc"
+    expect(
+      Sha256Helper.digestHex('abc'),
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+
+    final hash = Sha256Helper.calcularHashServicio(
+      idVehiculo: 1,
+      idTaller: 1,
+      costoTotal: 1250.00,
+      diagnosticoTecnico: 'Prueba',
+    );
+    expect(hash.length, 64);
+    expect(
+      Sha256Helper.verificarHashServicio(
+        hashIntegridad: hash,
+        idVehiculo: 1,
+        idTaller: 1,
+        costoTotal: 1250.00,
+        diagnosticoTecnico: 'Prueba',
+      ),
+      isTrue,
+    );
+
+    final ctrl = AppSessionController();
+    await ctrl.iniciarSesion(
+      email: 'taller.norte@rodando.com',
+      rol: RolUsuario.taller,
+    );
+    expect(ctrl.bitacoras, isEmpty);
+    expect(ctrl.servicios.isNotEmpty, isTrue);
+
+    final ordenAbierta = ctrl.servicios.firstWhere(
+      (s) => s.estado != EstadoServicio.completado,
+    );
+    final veh = ctrl.vehiculoPorId(ordenAbierta.idVehiculo)!;
+
+    await expectLater(
+      ctrl.cerrarOrdenTaller(
+        idServicio: ordenAbierta.idServicio,
+        diagnosticoFinal: 'Intento con odómetro menor',
+        costoFinal: 1500,
+        nuevoKilometraje: veh.kilometrajeActual - 10,
+      ),
+      throwsA(isA<DomainValidationException>()),
+    );
+
+    // Verifica que fn_calcular_costo_por_km retorna un valor positivo
+    final costoKm = await ctrl.obtenerCostoPorKm(veh.idVehiculo);
+    expect(costoKm, greaterThan(0));
+  });
+
+  testWidgets(
+    'TALLER sin overflow en móvil 320x640 y ocultamiento de bitacora_personal',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'taller.norte@rodando.com');
+      await tester.enterText(fields.at(1), '123456');
+      await tester.ensureVisible(find.text('TALLER'));
+      await tester.tap(find.text('TALLER'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Iniciar sesión'));
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Mecánica Sanremo Norte'), findsOneWidget);
+
+      // Navegar a Vehículos y abrir expediente del vehículo en modo TALLER
+      await tester.tap(find.text('Vehículos'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final verExpediente = find.text('Ver expediente →').first;
+      await tester.ensureVisible(verExpediente);
+      await tester.tap(verExpediente);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('PROPIETARIO'), findsOneWidget);
+      expect(find.text('Bitácora personal (bitacora_personal)'), findsNothing);
+    },
+  );
+
+  testWidgets('TALLER cierra orden validando odómetro y verificando SHA-256', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'taller.norte@rodando.com');
+    await tester.enterText(fields.at(1), '123456');
+    await tester.tap(find.text('TALLER'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Iniciar sesión'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Órdenes'));
+    await tester.pumpAndSettle();
+
+    // Abrir acción rápida de cierre en orden EN_PROCESO
+    final cerrarBtn = find.text('Cerrar orden').first;
+    await tester.ensureVisible(cerrarBtn);
+    await tester.tap(cerrarBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Cerrar y certificar orden'), findsOneWidget);
+
+    // Ingresar odómetro menor al actual para validar regla de PostgreSQL en UI
+    final modalFields = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(modalFields.at(0), '100');
+    await tester.tap(find.text('Finalizar orden'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No puede ser <'), findsOneWidget);
+
+    // Corregir kilometraje y finalizar orden
+    await tester.enterText(modalFields.at(0), '54900');
+    await tester.enterText(modalFields.at(1), '2950.00');
+    await tester.enterText(
+      modalFields.at(2),
+      'Balatas delanteras reemplazadas y frenos purgados.',
+    );
+    await tester.tap(find.text('Finalizar orden'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('finalizada. Comprobante verificado.'),
+      findsOneWidget,
+    );
   });
 }

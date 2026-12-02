@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../core/models/vehiculo.dart';
+import '../../core/repositories/exceptions.dart';
+import '../../core/services/app_session_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
@@ -9,7 +12,10 @@ import '../../widgets/common/torque_text_field.dart';
 ///
 /// Flujo guiado en pasos para registrar un nuevo vehículo.
 class AltaVehiculoScreen extends StatefulWidget {
-  const AltaVehiculoScreen({super.key});
+  final AppSessionController? controller;
+  final VoidCallback? onRegistered;
+
+  const AltaVehiculoScreen({super.key, this.controller, this.onRegistered});
 
   @override
   State<AltaVehiculoScreen> createState() => _AltaVehiculoScreenState();
@@ -178,14 +184,47 @@ class _AltaVehiculoScreenState extends State<AltaVehiculoScreen> {
                 ),
                 const Spacer(),
                 ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     if (_formKey.currentState!.validate()) {
                       if (_pasoActual < 2) {
                         setState(() => _pasoActual++);
                       } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('¡Vehículo registrado exitosamente!')),
-                        );
+                        final ctrl = widget.controller;
+                        if (ctrl != null) {
+                          try {
+                            final anio = int.tryParse(_anioCtrl.text.trim()) ?? 2020;
+                            final km = int.tryParse(_kmCtrl.text.trim()) ?? 0;
+                            final vinText = _vinCtrl.text.trim().isEmpty
+                                ? 'VIN${DateTime.now().millisecondsSinceEpoch}'.padRight(17, '0').substring(0, 17)
+                                : _vinCtrl.text.trim().toUpperCase();
+                            await ctrl.registrarVehiculo(
+                              Vehiculo(
+                                id: '0',
+                                idUsuario: ctrl.usuario?.idUsuario ?? 1,
+                                vin: vinText,
+                                marca: _marcaCtrl.text.trim(),
+                                modelo: _modeloCtrl.text.trim(),
+                                anio: anio,
+                                apodo: _apodoCtrl.text.trim().isEmpty ? null : _apodoCtrl.text.trim(),
+                                kilometrajeActual: km,
+                                regionId: ctrl.regionId,
+                                propietarioNombre: ctrl.usuario?.nombre,
+                                propietarioEmail: ctrl.usuario?.email,
+                              ),
+                            );
+                          } on DomainValidationException catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                            }
+                            return;
+                          }
+                        }
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('¡Vehículo registrado exitosamente!')),
+                          );
+                          widget.onRegistered?.call();
+                        }
                       }
                     }
                   },

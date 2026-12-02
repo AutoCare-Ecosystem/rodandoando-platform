@@ -1,16 +1,27 @@
 import 'package:flutter/material.dart';
+import '../../core/models/usuario.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../widgets/common/brand_logo.dart';
 import '../../widgets/common/torque_card.dart';
 import '../../widgets/common/torque_text_field.dart';
 
+typedef RegistroCallback = Future<void> Function({
+  required String nombre,
+  required String email,
+  required RolUsuario rol,
+  required int regionId,
+  String? tallerNombre,
+  String? tallerDireccion,
+  String? tallerTelefono,
+});
+
 /// Pantalla de Registro de Cuenta (RegistroScreen).
 ///
 /// Basada en las entidades `usuario` y `taller` de la plataforma Rodando Ando.
 /// Incluye navegación de foco con Enter entre campos y diseño responsivo.
 class RegistroScreen extends StatefulWidget {
-  final VoidCallback onRegister;
+  final RegistroCallback onRegister;
   final VoidCallback? onToggleTheme;
 
   const RegistroScreen({
@@ -42,7 +53,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
   final _tallerDirFocus = FocusNode();
   final _tallerTelFocus = FocusNode();
 
-  String _rolSeleccionado = 'conductor';
+  RolUsuario _rolSeleccionado = RolUsuario.conductor;
+  bool _enviando = false;
 
   @override
   void dispose() {
@@ -64,12 +76,27 @@ class _RegistroScreenState extends State<RegistroScreen> {
     super.dispose();
   }
 
-  void _submit() {
-    if (_formKey.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('¡Cuenta creada exitosamente!')),
-      );
-      widget.onRegister();
+  Future<void> _submit() async {
+    if (_formKey.currentState!.validate() && !_enviando) {
+      setState(() => _enviando = true);
+      try {
+        await widget.onRegister(
+          nombre: _nombreCtrl.text.trim(),
+          email: _emailCtrl.text.trim(),
+          rol: _rolSeleccionado,
+          regionId: RegionOperativa.zonaNorte,
+          tallerNombre: _rolSeleccionado == RolUsuario.taller ? _tallerNombreCtrl.text.trim() : null,
+          tallerDireccion: _rolSeleccionado == RolUsuario.taller ? _tallerDirCtrl.text.trim() : null,
+          tallerTelefono: _rolSeleccionado == RolUsuario.taller ? _tallerTelCtrl.text.trim() : null,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('¡Cuenta creada exitosamente!')),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _enviando = false);
+      }
     }
   }
 
@@ -185,7 +212,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
   Widget _buildFormPanel(BuildContext context, {required bool useCard, required bool isCompact}) {
     final tt = Theme.of(context).textTheme;
-    final isTaller = _rolSeleccionado == 'taller';
+    final isTaller = _rolSeleccionado == RolUsuario.taller;
 
     final formContent = Form(
       key: _formKey,
@@ -202,13 +229,11 @@ class _RegistroScreenState extends State<RegistroScreen> {
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
-              Expanded(child: _rolChip(context, 'CONDUCTOR', 'conductor')),
+              Expanded(child: _rolChip(context, 'CONDUCTOR', RolUsuario.conductor)),
               const SizedBox(width: AppSpacing.md),
-              Expanded(child: _rolChip(context, 'TALLER', 'taller')),
+              Expanded(child: _rolChip(context, 'TALLER', RolUsuario.taller)),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-
           TorqueTextField(
             label: 'Nombre completo',
             hint: 'Ej. Alex Morgan',
@@ -306,7 +331,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
           const SizedBox(height: AppSpacing.xl),
 
           ElevatedButton(
-            onPressed: _submit,
+            onPressed: _enviando ? null : _submit,
             child: const Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
               child: Text('Crear cuenta'),
@@ -338,7 +363,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
     );
   }
 
-  Widget _rolChip(BuildContext context, String label, String value) {
+  Widget _rolChip(BuildContext context, String label, RolUsuario value) {
     final isSelected = _rolSeleccionado == value;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;

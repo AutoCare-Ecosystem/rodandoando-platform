@@ -1,18 +1,31 @@
 import 'package:flutter/material.dart';
+
+import '../../core/models/servicio.dart';
+import '../../core/models/usuario.dart';
+import '../../core/repositories/exceptions.dart';
+import '../../core/services/app_session_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/models/servicio.dart';
-import '../../widgets/common/torque_card.dart';
 import '../../widgets/common/servicio_card.dart';
+import '../../widgets/common/torque_card.dart';
+import '../../widgets/taller/orden_servicio_modals.dart';
 import '../detalle_servicio/detalle_servicio_screen.dart';
 
-/// Pantalla 4 — Plan de Mantenimientos.
+/// Pantalla compartida de Servicios / Órdenes (`servicio_taller`).
 ///
-/// Vista con pestañas Todos / En progreso / Historial, banner de recordatorio,
-/// listado de servicios y panel lateral de resumen.
+/// - En `CONDUCTOR`: pestañas Todos / En progreso / Historial, banner de recordatorio y plan de cuidado.
+/// - En `TALLER`: bandeja filtrable por estado (`PENDIENTE`, `EN_PROCESO`, `COMPLETADO` / `FINALIZADO`)
+///   con datos de vehículo y propietario, registro (`sp_registrar_servicio_taller`) y cierre (`sp_cerrar_orden_taller`).
 class ServiciosScreen extends StatefulWidget {
-  const ServiciosScreen({super.key});
+  final RolUsuario rol;
+  final AppSessionController? controller;
+
+  const ServiciosScreen({
+    super.key,
+    this.rol = RolUsuario.conductor,
+    this.controller,
+  });
 
   @override
   State<ServiciosScreen> createState() => _ServiciosScreenState();
@@ -21,8 +34,19 @@ class ServiciosScreen extends StatefulWidget {
 class _ServiciosScreenState extends State<ServiciosScreen> {
   int _filtroActual = 0;
 
+  List<Servicio> get _todos => widget.controller?.servicios ?? Servicio.demos;
+
   List<Servicio> get _serviciosFiltrados {
-    final todos = Servicio.demos;
+    final todos = _todos;
+    if (widget.rol == RolUsuario.taller) {
+      return switch (_filtroActual) {
+        1 => todos.where((s) => s.estado == EstadoServicio.pendiente).toList(),
+        2 => todos.where((s) => s.estado == EstadoServicio.enProgreso).toList(),
+        3 => todos.where((s) => s.estado == EstadoServicio.completado).toList(),
+        _ => todos,
+      };
+    }
+
     return switch (_filtroActual) {
       1 => todos.where((s) => s.estado == EstadoServicio.enProgreso).toList(),
       2 => todos.where((s) => s.estado == EstadoServicio.completado).toList(),
@@ -30,8 +54,55 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
     };
   }
 
+  Future<void> _registrarOrdenTaller() async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    final creada = await mostrarModalRegistrarServicioTaller(context, controller: ctrl);
+    if (creada != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Orden #${creada.idServicio} registrada como pendiente.')),
+      );
+    }
+  }
+
+  Future<void> _iniciarOrden(Servicio s) async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    try {
+      await ctrl.iniciarOrdenTaller(s.idServicio);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('La orden #${s.idServicio} está en proceso.')),
+        );
+      }
+    } on DomainValidationException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
+  Future<void> _cerrarOrden(Servicio s) async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    final veh = ctrl.vehiculoPorId(s.idVehiculo);
+    final cerrada = await mostrarModalCerrarOrdenTaller(
+      context,
+      controller: ctrl,
+      servicio: s,
+      vehiculo: veh,
+    );
+    if (cerrada != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Orden #${cerrada.idServicio} finalizada. Comprobante verificado.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isTaller = widget.rol == RolUsuario.taller;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= AppTheme.desktopBreakpoint;
@@ -42,32 +113,32 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(context, !isMobile),
+              _buildHeader(context, !isMobile, isTaller),
               const SizedBox(height: AppSpacing.xl),
               if (isDesktop)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 2, child: _buildListaServicios(context)),
+                    Expanded(flex: 2, child: _buildListaServicios(context, isTaller)),
                     const SizedBox(width: AppSpacing.xl),
-                    Expanded(child: _buildPanelLateral(context)),
+                    Expanded(child: _buildPanelLateral(context, isTaller)),
                   ],
                 )
               else ...[
-                _buildListaServicios(context),
+                _buildListaServicios(context, isTaller),
                 if (isMobile) ...[
                   const SizedBox(height: AppSpacing.sm),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: () {},
+                      onPressed: isTaller ? _registrarOrdenTaller : () {},
                       icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Registrar mantenimiento'),
+                      label: Text(isTaller ? 'Registrar orden de servicio' : 'Registrar mantenimiento'),
                     ),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.xl),
-                _buildPanelLateral(context),
+                _buildPanelLateral(context, isTaller),
               ],
             ],
           ),
@@ -76,66 +147,129 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
     );
   }
 
-  Widget _buildHeader(BuildContext context, bool showButton) {
+  Widget _buildHeader(BuildContext context, bool showButton, bool isTaller) {
     final tt = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'CUIDADO / MANTENIMIENTOS',
-          style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              isTaller ? 'TALLER / BANDEJA DE ÓRDENES' : 'CUIDADO / MANTENIMIENTOS',
+              style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Expanded(
-              child: Text('Cada detalle importa.', style: tt.displayLarge?.copyWith(fontSize: showButton ? 40 : 32)),
+              child: Text(
+                isTaller ? 'Órdenes de servicio.' : 'Cada detalle importa.',
+                style: tt.displayLarge?.copyWith(fontSize: showButton ? 40 : 32),
+              ),
             ),
             if (showButton)
               ElevatedButton.icon(
-                onPressed: () {},
+                onPressed: isTaller ? _registrarOrdenTaller : () {},
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('Registrar mantenimiento'),
+                label: Text(isTaller ? 'Registrar orden' : 'Registrar mantenimiento'),
               ),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        Text('Todo el cuidado de tu vehículo, en un solo lugar.', style: tt.bodyMedium),
-      ],
-    );
-  }
-
-  Widget _buildListaServicios(BuildContext context) {
-    final servicios = _serviciosFiltrados;
-    return Column(
-      children: [
-        _buildFiltros(context),
-        const SizedBox(height: AppSpacing.lg),
-        _buildBannerRecordatorio(context),
-        const SizedBox(height: AppSpacing.lg),
-        ...servicios.map(
-          (s) => Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-            child: ServicioCard(
-              servicio: s,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => DetalleServicioScreen(servicio: s)),
-              ),
-            ),
-          ),
+        Text(
+          isTaller
+              ? 'Gestiona la recepción, el diagnóstico y el cierre de las órdenes.'
+              : 'Todo el cuidado de tu vehículo, en un solo lugar.',
+          style: tt.bodyMedium,
         ),
       ],
     );
   }
 
-  Widget _buildFiltros(BuildContext context) {
+  Widget _buildListaServicios(BuildContext context, bool isTaller) {
+    final servicios = _serviciosFiltrados;
+    final tt = Theme.of(context).textTheme;
+
+    return Column(
+      children: [
+        _buildFiltros(context, isTaller),
+        const SizedBox(height: AppSpacing.lg),
+        if (!isTaller) ...[
+          _buildBannerRecordatorio(context),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        if (servicios.isEmpty)
+          TorqueCard(
+            child: Center(
+              child: Text(
+                'No hay órdenes en esta categoría.',
+                style: tt.bodyMedium,
+              ),
+            ),
+          )
+        else
+          ...servicios.map(
+            (s) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+              child: ServicioCard(
+                servicio: s,
+                mostrarVehiculoYPropietario: isTaller,
+                mostrarComprobante: true,
+                accionRapida: isTaller && widget.controller != null ? _buildAccionRapidaTaller(s) : null,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => DetalleServicioScreen(
+                      servicio: s,
+                      rol: widget.rol,
+                      controller: widget.controller,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget? _buildAccionRapidaTaller(Servicio s) {
+    if (s.estado == EstadoServicio.pendiente) {
+      return TextButton(
+        onPressed: () => _iniciarOrden(s),
+        child: const Text('Iniciar'),
+      );
+    }
+    if (s.estado == EstadoServicio.enProgreso) {
+      return TextButton(
+        onPressed: () => _cerrarOrden(s),
+        child: const Text('Cerrar orden'),
+      );
+    }
+    return null;
+  }
+
+  Widget _buildFiltros(BuildContext context, bool isTaller) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final filtros = [
-      ('Todos', Servicio.demos.length),
-      ('En progreso', Servicio.demos.where((s) => s.estado == EstadoServicio.enProgreso).length),
-      ('Historial', Servicio.demos.where((s) => s.estado == EstadoServicio.completado).length),
-    ];
+    final todos = _todos;
+
+    final filtros = isTaller
+        ? [
+            ('Todas', todos.length),
+            ('Pendiente', todos.where((s) => s.estado == EstadoServicio.pendiente).length),
+            ('En proceso', todos.where((s) => s.estado == EstadoServicio.enProgreso).length),
+            ('Completado', todos.where((s) => s.estado == EstadoServicio.completado).length),
+          ]
+        : [
+            ('Todos', todos.length),
+            ('En progreso', todos.where((s) => s.estado == EstadoServicio.enProgreso).length),
+            ('Historial', todos.where((s) => s.estado == EstadoServicio.completado).length),
+          ];
 
     return Container(
       padding: const EdgeInsets.all(4),
@@ -151,7 +285,7 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
             child: GestureDetector(
               onTap: () => setState(() => _filtroActual = i),
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md, horizontal: AppSpacing.xs),
                 decoration: BoxDecoration(
                   color: isActive ? cs.surfaceContainerHighest : Colors.transparent,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
@@ -193,32 +327,48 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
     );
   }
 
-  Widget _buildPanelLateral(BuildContext context) {
+  Widget _buildPanelLateral(BuildContext context, bool isTaller) {
     return Column(
       children: [
-        _buildPlanCuidado(context),
+        _buildPlanCuidado(context, isTaller),
         const SizedBox(height: AppSpacing.xl),
-        _buildConsejo(context),
+        _buildConsejo(context, isTaller),
       ],
     );
   }
 
-  Widget _buildPlanCuidado(BuildContext context) {
+  Widget _buildPlanCuidado(BuildContext context, bool isTaller) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
+    final todos = _todos;
+    final pend = todos.where((s) => s.estado == EstadoServicio.pendiente).length;
+    final proc = todos.where((s) => s.estado == EstadoServicio.enProgreso).length;
+    final comp = todos.where((s) => s.estado == EstadoServicio.completado).length;
+
+    final vehPrincipal = widget.controller?.vehiculos.isNotEmpty == true
+        ? widget.controller!.vehiculos.first
+        : null;
+
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Tu plan de cuidado', style: tt.headlineMedium),
+          Text(isTaller ? 'Resumen de bandeja' : 'Tu plan de cuidado', style: tt.headlineMedium),
           const SizedBox(height: AppSpacing.sm),
-          Text('Mercedes-Benz · TOR-190', style: tt.bodyMedium),
+          Text(
+            isTaller
+                ? (widget.controller?.taller?.nombre ?? 'Taller asignado')
+                : (vehPrincipal != null
+                    ? '${vehPrincipal.marca} · ${vehPrincipal.placa ?? vehPrincipal.vin}'
+                    : 'Mercedes-Benz · TOR-190'),
+            style: tt.bodyMedium,
+          ),
           const SizedBox(height: AppSpacing.xl),
-          _planItem(context, '01', 'Pendiente', cs.onSurface),
+          _planItem(context, pend.toString().padLeft(2, '0'), 'Pendiente', cs.onSurface),
           const SizedBox(height: AppSpacing.lg),
-          _planItem(context, '01', 'En progreso', AppColors.rojoMazda),
+          _planItem(context, proc.toString().padLeft(2, '0'), isTaller ? 'En proceso' : 'En progreso', AppColors.rojoMazda),
           const SizedBox(height: AppSpacing.lg),
-          _planItem(context, '01', 'Completado', cs.onSurface),
+          _planItem(context, comp.toString().padLeft(2, '0'), 'Completado', cs.onSurface),
         ],
       ),
     );
@@ -235,20 +385,28 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
     );
   }
 
-  Widget _buildConsejo(BuildContext context) {
+  Widget _buildConsejo(BuildContext context, bool isTaller) {
     final tt = Theme.of(context).textTheme;
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'EL CUIDADO EMPIEZA CONTIGO',
+            isTaller ? 'INTEGRIDAD Y ODÓMETRO' : 'EL CUIDADO EMPIEZA CONTIGO',
             style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: AppSpacing.md),
-          Text('Un pequeño hábito.\nUn gran recorrido.', style: tt.headlineMedium),
+          Text(
+            isTaller ? 'Cada cierre sella\nel historial.' : 'Un pequeño hábito.\nUn gran recorrido.',
+            style: tt.headlineMedium,
+          ),
           const SizedBox(height: AppSpacing.md),
-          Text('Revisa la presión de tus neumáticos cada 15 días.', style: tt.bodySmall),
+          Text(
+            isTaller
+                ? 'Al finalizar una orden, el kilometraje y el comprobante del servicio quedan actualizados.'
+                : 'Revisa la presión de tus neumáticos cada 15 días.',
+            style: tt.bodySmall,
+          ),
         ],
       ),
     );
