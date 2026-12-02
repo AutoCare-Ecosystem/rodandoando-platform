@@ -10,6 +10,10 @@ services:
       POSTGRES_DB: rodandoando_norte
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_APP_USER: ${DB_APP_USER}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      DB_REPLICATOR_USER: ${DB_REPLICATOR_USER}
+      DB_REPLICATOR_PASSWORD: ${DB_REPLICATOR_PASSWORD}
     command: >
       postgres
       -c wal_level=replica
@@ -42,6 +46,10 @@ services:
       POSTGRES_DB: rodandoando_sur
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_APP_USER: ${DB_APP_USER}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      DB_REPLICATOR_USER: ${DB_REPLICATOR_USER}
+      DB_REPLICATOR_PASSWORD: ${DB_REPLICATOR_PASSWORD}
     ports:
       - "127.0.0.1:5434:5432"
     volumes:
@@ -65,8 +73,8 @@ services:
     env_file:
       - .env
     environment:
-      PGUSER: ${POSTGRES_USER}
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGUSER: ${DB_REPLICATOR_USER}
+      PGPASSWORD: ${DB_REPLICATOR_PASSWORD}
     depends_on:
       pg_nodo_norte_primary:
         condition: service_healthy
@@ -133,9 +141,9 @@ services:
     env_file:
       - .env
     environment:
-      DB_NORTE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg_nodo_norte_primary:5432/rodandoando_norte
-      DB_SUR_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg_nodo_sur_shard:5432/rodandoando_sur
-      DB_REPLICA_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg_nodo_replica_standby:5432/rodandoando_norte
+      DB_NORTE_URL: postgresql+asyncpg://${DB_APP_USER}:${DB_APP_PASSWORD}@pg_nodo_norte_primary:5432/rodandoando_norte
+      DB_SUR_URL: postgresql+asyncpg://${DB_APP_USER}:${DB_APP_PASSWORD}@pg_nodo_sur_shard:5432/rodandoando_sur
+      DB_REPLICA_URL: postgresql+asyncpg://${DB_APP_USER}:${DB_APP_PASSWORD}@pg_nodo_replica_standby:5432/rodandoando_norte
       MONGO_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo_analitica:27017/rodandoando_analytics?authSource=admin
     ports:
       - "127.0.0.1:8000:8000"
