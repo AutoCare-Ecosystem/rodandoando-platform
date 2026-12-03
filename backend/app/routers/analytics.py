@@ -1,4 +1,4 @@
-"""Analytics endpoints serving Pandas KPIs and Matplotlib PNG/Base64 charts."""
+"""Analytics endpoints serving Pandas KPIs, Matplotlib PNG/Base64 charts, and MongoDB logs."""
 
 from typing import Annotated, Any
 
@@ -7,13 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user_payload
-from app.db.postgres import get_sessionmaker, get_shard_key
+from app.db.mongodb import get_analytics_collection
+from app.db.postgres import ShardSessionFactory, get_shard_session_factory
 from app.models.bitacora import BitacoraPersonal
-from app.schemas.analytics import (
-    AnalyticsChartResponse,
-    AnalyticsSummaryResponse,
-    ChartType,
-)
+from app.schemas.analytics import AnalyticsChartResponse, AnalyticsSummaryResponse, ChartType
 from app.services.analytics_service import (
     compute_analytics_summary,
     generate_chart_base64,
@@ -21,15 +18,6 @@ from app.services.analytics_service import (
 )
 
 router = APIRouter(prefix="/analytics", tags=["Analítica y Gráficas"])
-
-
-async def _get_analytics_session(
-    user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
-):
-    region_id = int(user_payload.get("region_id", 1))
-    shard_key = get_shard_key(region_id=region_id, read_only=True)
-    async with get_sessionmaker(shard_key)() as session:
-        yield session
 
 
 async def _fetch_vehicle_records(
@@ -55,29 +43,50 @@ async def _fetch_vehicle_records(
 
 @router.get("/summary", response_model=AnalyticsSummaryResponse)
 async def get_analytics_summary(
-    _: Annotated[dict[str, Any], Depends(get_current_user_payload)],
-    session: Annotated[AsyncSession, Depends(_get_analytics_session)],
+    user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
+    open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
     id_vehiculo: Annotated[int | None, Query(gt=0)] = None,
 ) -> AnalyticsSummaryResponse:
     """Return Pandas-computed expense and cost-per-km summary KPIs."""
-    records = await _fetch_vehicle_records(session, id_vehiculo)
-    return compute_analytics_summary(records)
+    region_id = int(user_payload.get("region_id", 1))
+    async with open_session(region_id, True) as session:
+        records = await _fetch_vehicle_records(session, id_vehiculo)
+        return compute_analytics_summary(records)
 
 
 @router.get("/charts/{chart_type}")
 async def get_analytics_chart(
     chart_type: ChartType,
-    _: Annotated[dict[str, Any], Depends(get_current_user_payload)],
-    session: Annotated[AsyncSession, Depends(_get_analytics_session)],
+    user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
+    open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
     id_vehiculo: Annotated[int | None, Query(gt=0)] = None,
     output_format: Annotated[str, Query(pattern="^(png|base64)$")] = "png",
 ) -> Any:
     """Return a Matplotlib analytical chart as raw PNG or Base64 JSON."""
-    records = await _fetch_vehicle_records(session, id_vehiculo)
-    if output_format == "base64":
-        return AnalyticsChartResponse(
-            chart_type=chart_type,
-            image_base64=generate_chart_base64(records, chart_type),
-        )
-    png_bytes = generate_chart_png(records, chart_type)
-    return Response(content=png_bytes, media_type="image/png")
+    region_id = int(user_payload.get("region_id", 1))
+    async with open_session(region_id, True) as session:
+        records = await _fetch_vehicle_records(session, id_vehiculo)
+        if output_format == "base64":
+            return AnalyticsChartResponse(
+                chart_type=chart_type,
+                image_base64=generate_chart_base64(records, chart_type),
+            )
+        png_bytes = generate_chart_png(records, chart_type)
+        return Response(content=png_bytes, media_type="image/png")
+
+
+@router.get("/logs")
+async def get_analytical_logs(
+    user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
+    collection: Annotated[Any, Depends(get_analytics_collection)],
+    tipo: Annotated[str | None, Query(max_length=60)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[dict[str, Any]]:
+    """Query analytical documents from MongoDB scoped to the user's region_id."""
+    region_id = int(user_payload.get("region_id", 1))
+    query: dict[str, Any] = {"region_id": region_id}
+    if tipo:
+        query["tipo"] = tipo
+
+    cursor = collection.find(query, {"_id": 0}).sort("fecha_registro", -1).limit(limit)
+    return await cursor.to_list(length=limit)

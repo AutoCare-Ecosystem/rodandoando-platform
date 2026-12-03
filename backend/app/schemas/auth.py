@@ -1,6 +1,7 @@
 """Pydantic v2 schemas for authentication and user registration."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -17,12 +18,19 @@ class UserRegisterRequest(BaseModel):
     rol: Literal["CONDUCTOR", "TALLER"]
     region_id: Literal[1, 2]
 
-    @field_validator("nombre")
+    # Optional workshop profile fields when rol == "TALLER"
+    taller_nombre: str | None = Field(default=None, min_length=2, max_length=120)
+    taller_direccion: str | None = Field(default=None, min_length=3, max_length=300)
+    taller_latitud: Decimal | None = Field(default=None, ge=-90, le=90)
+    taller_longitud: Decimal | None = Field(default=None, ge=-180, le=180)
+    taller_telefono: str | None = Field(default=None, max_length=20)
+
+    @field_validator("nombre", "taller_nombre", "taller_direccion", "taller_telefono")
     @classmethod
-    def validate_nombre(cls, v: str) -> str:
+    def validate_safe_strings(cls, v: str | None) -> str | None:
         cleaned = ensure_safe_text(v)
-        if not cleaned:
-            raise ValueError("El nombre no puede estar vacío.")
+        if v is not None and not cleaned:
+            raise ValueError("El campo no puede estar vacío.")
         return cleaned
 
 

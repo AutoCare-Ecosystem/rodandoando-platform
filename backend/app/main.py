@@ -1,4 +1,4 @@
-"""FastAPI application entrypoint with security middlewares, rate limit, and CORS."""
+"""FastAPI application entrypoint with security middlewares, rate limit, CORS, and OpenAPI."""
 
 import time
 from collections import defaultdict, deque
@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
 from app.db.mongodb import close_mongo_client
@@ -28,7 +29,14 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         version="1.0.0",
-        description="API REST multiplataforma y distribuida para RodandoAndo.",
+        description=(
+            "Capa intermedia REST para RodandoAndo: autenticación JWT (CONDUCTOR/TALLER), "
+            "validación Pydantic v2, enrutamiento a fragmentos PostgreSQL (Norte/Sur) "
+            "y analítica con MongoDB, Pandas y Matplotlib."
+        ),
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
         lifespan=lifespan,
     )
 
@@ -64,10 +72,28 @@ def create_app() -> FastAPI:
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         return response
 
+    @app.exception_handler(SQLAlchemyError)
+    @app.exception_handler(OSError)
+    async def database_unavailable_handler(_: Request, __: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "detail": (
+                    "Base de datos no disponible. Verifica que Docker/PostgreSQL "
+                    "esté iniciado y configurado en .env."
+                )
+            },
+        )
+
     @app.get("/health", tags=["Sistema"])
     async def health_check() -> dict[str, str]:
         """Container healthcheck endpoint."""
-        return {"status": "ok", "service": settings.app_name}
+        return {
+            "status": "ok",
+            "service": settings.app_name,
+            "docs": "/docs",
+            "openapi": "/openapi.json",
+        }
 
     app.include_router(auth.router)
     app.include_router(vehiculos.router)
