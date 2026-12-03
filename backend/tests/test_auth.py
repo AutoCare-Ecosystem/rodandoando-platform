@@ -1,18 +1,19 @@
-"""Security and RBAC tests for authentication and role enforcement."""
+"""Security and RBAC tests for authentication, JWT, /auth/me, and role enforcement."""
 
 from decimal import Decimal
 
 import pytest
+from httpx import AsyncClient
+
 from app.core.security import hash_password
 from app.models.taller import Taller
 from app.models.usuario import Usuario
 from app.models.vehiculo import Vehiculo
-from httpx import AsyncClient
 
 
 @pytest.mark.asyncio
 async def test_register_and_login_omit_password_hash(client: AsyncClient) -> None:
-    """Verify registration and login return JWT and never expose password_hash."""
+    """Verify registration, login, and /auth/me return valid JWT and never expose password_hash."""
     register_payload = {
         "nombre": "Alex Morgan",
         "email": "alex@rodandoando.mx",
@@ -41,6 +42,53 @@ async def test_register_and_login_omit_password_hash(client: AsyncClient) -> Non
     assert "access_token" in login_data
     assert login_data["token_type"] == "bearer"
     assert "password_hash" not in login_data["usuario"]
+
+    me_res = await client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {login_data['access_token']}"},
+    )
+    assert me_res.status_code == 200
+    me_data = me_res.json()
+    assert me_data["email"] == "alex@rodandoando.mx"
+    assert "password_hash" not in me_data
+
+
+@pytest.mark.asyncio
+async def test_register_taller_creates_workshop_and_routes_region_sur(client: AsyncClient) -> None:
+    """Registering a TALLER on region_id=2 (Sur) routes cleanly to the Sur shard."""
+    reg_res = await client.post(
+        "/auth/register",
+        json={
+            "nombre": "Carlos Mecánico",
+            "email": "carlos.sur@rodandoando.mx",
+            "password": "TallerSeguro2026!",
+            "rol": "TALLER",
+            "region_id": 2,
+            "taller_nombre": "Mecánica Sur Express",
+            "taller_direccion": "Av. Aguascalientes Sur 450",
+            "taller_telefono": "4499876543",
+        },
+    )
+    assert reg_res.status_code == 201
+    assert reg_res.json()["region_id"] == 2
+
+    login_res = await client.post(
+        "/auth/login",
+        json={
+            "email": "carlos.sur@rodandoando.mx",
+            "password": "TallerSeguro2026!",
+            "region_id": 2,
+        },
+    )
+    assert login_res.status_code == 200
+    token = login_res.json()["access_token"]
+
+    talleres_res = await client.get(
+        "/talleres?region_id=2",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert talleres_res.status_code == 200
+    assert any(t["nombre"] == "Mecánica Sur Express" for t in talleres_res.json())
 
 
 @pytest.mark.asyncio
@@ -90,7 +138,6 @@ async def test_conductor_receives_403_on_taller_routes(
         vehiculo_id = vehiculo.id_vehiculo
         taller_id = taller.id_taller
 
-    # Login as CONDUCTOR
     conductor_login = await client.post(
         "/auth/login",
         json={
@@ -117,7 +164,6 @@ async def test_conductor_receives_403_on_taller_routes(
     )
     assert forbidden_res.status_code == 403
 
-    # Login as TALLER -> succeeds
     taller_login = await client.post(
         "/auth/login",
         json={

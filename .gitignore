@@ -43,6 +43,16 @@ frontend/android/app/release
 # Widget Preview related
 .widget_preview/
 
+# Python / FastAPI backend
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+
 # Python / Backend
 __pycache__/
 *.py[cod]

@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     """Application configuration for RodandoAndo API and database shards."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     db_norte_url: str = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5433/rodandoando_norte"
     db_sur_url: str = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5434/rodandoando_sur"
     db_replica_url: str = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5435/rodandoando_norte"
+    use_read_replica: bool = False
     db_ssl_mode: str = "prefer"
 
     # Analytical MongoDB

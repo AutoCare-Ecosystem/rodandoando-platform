@@ -1,10 +1,11 @@
 """Validation and cost calculation tests for bitacora_personal API."""
 
 import pytest
+from httpx import AsyncClient
+
 from app.core.security import hash_password
 from app.models.usuario import Usuario
 from app.models.vehiculo import Vehiculo
-from httpx import AsyncClient
 
 
 async def _setup_conductor_and_vehicle(

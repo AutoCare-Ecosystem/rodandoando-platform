@@ -3,6 +3,8 @@
 from datetime import date
 
 import pytest
+from httpx import AsyncClient
+
 from app.core.security import hash_password
 from app.models.bitacora import BitacoraPersonal
 from app.models.usuario import Usuario
@@ -12,7 +14,6 @@ from app.services.analytics_service import (
     generate_chart_base64,
     generate_chart_png,
 )
-from httpx import AsyncClient
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 

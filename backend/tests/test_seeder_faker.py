@@ -1,6 +1,7 @@
 """Tests for the 100,000-record Faker synthetic data generator."""
 
 import pytest
+
 from app.services.seeder_faker import (
     SeederPlan,
     SyntheticDatasetGenerator,

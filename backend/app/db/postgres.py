@@ -1,6 +1,7 @@
 """Async SQLAlchemy engines and shard routing for PostgreSQL Norte/Sur."""
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
+from contextlib import AbstractAsyncContextManager
 
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -36,7 +37,8 @@ _sessionmakers: dict[str, async_sessionmaker[AsyncSession]] = {}
 def get_shard_key(region_id: int, read_only: bool = False) -> str:
     """Resolve logical shard name from region_id (1=Norte, 2=Sur)."""
     if region_id == 1:
-        return "replica" if read_only else "norte"
+        settings = get_settings()
+        return "replica" if (read_only and settings.use_read_replica) else "norte"
     if region_id == 2:
         return "sur"
     raise ValueError(f"region_id inválido: {region_id}. Debe ser 1 (Norte) o 2 (Sur).")
@@ -69,7 +71,24 @@ def get_sessionmaker(shard_key: str) -> async_sessionmaker[AsyncSession]:
     return _sessionmakers[shard_key]
 
 
-async def get_db_session(region_id: int = 1, read_only: bool = False) -> AsyncGenerator[AsyncSession, None]:
+ShardSessionFactory = Callable[[int, bool], AbstractAsyncContextManager[AsyncSession]]
+
+
+def get_shard_session_factory() -> ShardSessionFactory:
+    """Dependency returning a callable that opens an AsyncSession for a region_id."""
+
+    def _open_session(
+        region_id: int, read_only: bool = False
+    ) -> AbstractAsyncContextManager[AsyncSession]:
+        shard_key = get_shard_key(region_id=region_id, read_only=read_only)
+        return get_sessionmaker(shard_key)()
+
+    return _open_session
+
+
+async def get_db_session(
+    region_id: int = 1, read_only: bool = False
+) -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency yielding an AsyncSession for the target region shard."""
     shard_key = get_shard_key(region_id=region_id, read_only=read_only)
     session_factory = get_sessionmaker(shard_key)
