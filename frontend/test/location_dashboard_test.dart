@@ -253,4 +253,53 @@ void main() {
     expect(fakeDisabled.aperturasAjustesUbicacion, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Timeout GPS ofrece reintentar y puede recuperar ubicación', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final fakeLocation = _FakeLocationService(
+      esPlataformaGps: true,
+      respuestas: const [
+        UbicacionResultado(
+          estado: UbicacionEstado.noDisponible,
+          mensaje: 'No llegó una ubicación GPS.',
+        ),
+        UbicacionResultado(
+          estado: UbicacionEstado.concedido,
+          coordenadas: GeoCoordinates(latitude: 21.9165, longitude: -102.3149),
+          mensaje: 'Ubicación GPS obtenida.',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      _wrapScreen(
+        SingleChildScrollView(
+          child: TalleresCercanosSection(
+            talleres: MockDatabase.instance.talleres,
+            locationService: fakeLocation,
+            isMobile: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Usar GPS'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reintentar'), findsOneWidget);
+
+    await tester.tap(find.text('Reintentar'));
+    await tester.pumpAndSettle();
+    expect(fakeLocation.solicitudesPermiso, 2);
+    expect(
+      find.textContaining('GPS activo (21.9165, -102.3149)'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
