@@ -26,9 +26,9 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO ${DB_APP_USER};
     GRANT USAGE ON SCHEMA public TO ${DB_APP_USER};
 
-    -- Permisos DML estrictos sobre las 5 tablas (solo SELECT, INSERT, UPDATE; sin DELETE/TRUNCATE/ALTER/DROP)
+    -- Permisos DML estrictos sobre las tablas operativas (solo SELECT, INSERT, UPDATE; sin DELETE/TRUNCATE/ALTER/DROP)
     GRANT SELECT, INSERT, UPDATE ON TABLE
-        usuario, vehiculo, taller, bitacora_personal, servicio_taller
+        usuario, vehiculo, taller, bitacora_personal, servicio_taller, email_verification_token
     TO ${DB_APP_USER};
 
     -- Necesario para columnas SERIAL al hacer INSERT

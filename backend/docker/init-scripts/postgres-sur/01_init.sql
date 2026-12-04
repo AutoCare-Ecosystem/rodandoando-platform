@@ -1,13 +1,25 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE usuario (
-    id_usuario      SERIAL PRIMARY KEY,
-    nombre          VARCHAR(120) NOT NULL,
-    email           VARCHAR(150) NOT NULL UNIQUE,
-    password_hash   TEXT         NOT NULL,
-    rol             VARCHAR(20)  NOT NULL CHECK (rol IN ('CONDUCTOR', 'TALLER')),
-    region_id       INTEGER      NOT NULL,
-    fecha_registro  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id_usuario       SERIAL PRIMARY KEY,
+    nombre           VARCHAR(120) NOT NULL,
+    email            VARCHAR(150) NOT NULL UNIQUE,
+    password_hash    TEXT         NOT NULL,
+    rol              VARCHAR(20)  NOT NULL CHECK (rol IN ('CONDUCTOR', 'TALLER')),
+    region_id        INTEGER      NOT NULL,
+    email_verificado BOOLEAN      NOT NULL DEFAULT FALSE,
+    fecha_registro   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE email_verification_token (
+    id_token        SERIAL PRIMARY KEY,
+    id_usuario      INTEGER      NOT NULL REFERENCES usuario(id_usuario) ON DELETE CASCADE,
+    email_objetivo  VARCHAR(150) NOT NULL,
+    token_hash      VARCHAR(64)  NOT NULL UNIQUE,
+    used            BOOLEAN      NOT NULL DEFAULT FALSE,
+    expires_at      TIMESTAMP    NOT NULL,
+    created_at      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    region_id       INTEGER      NOT NULL
 );
 
 CREATE TABLE vehiculo (
@@ -66,6 +78,9 @@ CREATE INDEX idx_bitacora_region   ON bitacora_personal(region_id);
 CREATE INDEX idx_servicio_vehiculo ON servicio_taller(id_vehiculo);
 CREATE INDEX idx_servicio_taller   ON servicio_taller(id_taller);
 CREATE INDEX idx_servicio_region   ON servicio_taller(region_id);
+CREATE INDEX idx_evt_usuario       ON email_verification_token(id_usuario);
+CREATE INDEX idx_evt_email         ON email_verification_token(email_objetivo);
+CREATE INDEX idx_evt_region        ON email_verification_token(region_id);
 
 -- Aislamiento horizontal: Nodo Sur solo admite region_id = 2
 ALTER TABLE usuario ADD CONSTRAINT chk_usuario_region_sur CHECK (region_id = 2);
@@ -73,6 +88,7 @@ ALTER TABLE vehiculo ADD CONSTRAINT chk_vehiculo_region_sur CHECK (region_id = 2
 ALTER TABLE taller ADD CONSTRAINT chk_taller_region_sur CHECK (region_id = 2);
 ALTER TABLE bitacora_personal ADD CONSTRAINT chk_bitacora_region_sur CHECK (region_id = 2);
 ALTER TABLE servicio_taller ADD CONSTRAINT chk_servicio_region_sur CHECK (region_id = 2);
+ALTER TABLE email_verification_token ADD CONSTRAINT chk_evt_region_sur CHECK (region_id = 2);
 
 -- FUNCIONES ALMACENADAS (PL/pgSQL)
 

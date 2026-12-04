@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -13,9 +14,22 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from app.core.config import get_settings
 from app.db.mongodb import get_analytics_collection
 from app.db.postgres import Base, ShardSessionFactory, get_shard_session_factory
 from app.main import create_app
+from app.services.email_service import resend_rate_limiter
+
+
+@pytest.fixture(autouse=True)
+def _reset_email_runtime_state(monkeypatch: pytest.MonkeyPatch):
+    """Disable live DNS MX checks by default for offline tests and clear rate limits."""
+    monkeypatch.setenv("EMAIL_CHECK_DELIVERABILITY", "false")
+    get_settings.cache_clear()
+    resend_rate_limiter.reset()
+    yield
+    get_settings.cache_clear()
+    resend_rate_limiter.reset()
 
 
 class _FakeMongoCursor:

@@ -45,6 +45,19 @@ class Settings(BaseSettings):
     rate_limit_requests: int = 120
     rate_limit_window_seconds: int = 60
 
+    # Email validation & verification
+    email_check_deliverability: bool = True
+    email_verification_expire_minutes: int = 30
+    email_resend_max_per_hour: int = 3
+    email_verification_base_url: str = "http://127.0.0.1:8000"
+    require_verified_email_for_login: bool = False
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str = "no-reply@rodandoando.mx"
+    smtp_use_tls: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:
