@@ -3,11 +3,18 @@
 import secrets
 from functools import lru_cache
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _EPHEMERAL_DEV_SECRET = secrets.token_urlsafe(32)
-
+_EPHEMERAL_ED25519_PRIVATE_KEY = ed25519.Ed25519PrivateKey.generate()
+_EPHEMERAL_ED25519_PEM = _EPHEMERAL_ED25519_PRIVATE_KEY.private_bytes(
+    encoding=serialization.Encoding.PEM,
+    format=serialization.PrivateFormat.PKCS8,
+    encryption_algorithm=serialization.NoEncryption(),
+).decode("utf-8")
 
 class Settings(BaseSettings):
     """Application configuration for RodandoAndo API and database shards."""
@@ -37,6 +44,10 @@ class Settings(BaseSettings):
     jwt_secret_key: str = Field(default_factory=lambda: _EPHEMERAL_DEV_SECRET)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+
+    # Cryptography (Symmetric & Asymmetric Ed25519)
+    db_symmetric_key: str = Field(default_factory=lambda: _EPHEMERAL_DEV_SECRET)
+    signing_private_key_pem: str = Field(default_factory=lambda: _EPHEMERAL_ED25519_PEM)
 
     # CORS & Rate limiting
     cors_origins: list[str] = Field(

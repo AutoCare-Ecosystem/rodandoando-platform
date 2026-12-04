@@ -3,6 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -74,3 +75,26 @@ class ServicioResponse(BaseModel):
     estatus: EstatusServicio
     hash_integridad: str
     region_id: int
+
+class CertificadoFirmaResponse(BaseModel):
+    """Signed digital certificate for a workshop service order."""
+
+    algoritmo: str = "Ed25519"
+    payload_certificado: dict[str, Any]
+    firma_digital_b64: str
+    llave_publica_pem: str
+
+
+class VerificarFirmaRequest(BaseModel):
+    """Request payload to verify authenticity and integrity of a signed receipt."""
+
+    payload_certificado: dict[str, Any]
+    firma_digital_b64: str
+    llave_publica_pem: str | None = None
+
+
+class VerificarFirmaResponse(BaseModel):
+    """Verification outcome."""
+
+    valida: bool
+    detalle: str
