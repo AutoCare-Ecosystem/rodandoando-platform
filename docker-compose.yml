@@ -28,7 +28,6 @@ services:
     volumes:
       - pg_norte_data:/var/lib/postgresql/data
       - ./backend/docker/init-scripts/postgres-norte:/docker-entrypoint-initdb.d:ro
-      - ./backend/docker/certs:/certs:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d rodandoando_norte"]
       interval: 10s
@@ -39,6 +38,7 @@ services:
         ipv4_address: 172.28.0.11
 
   # 2. NODO FRAGMENTO SUR (Aguascalientes Zona Sur - region_id = 2)
+
   pg_nodo_sur_shard:
     image: postgres:16-alpine
     container_name: pg_nodo_sur_shard
@@ -61,7 +61,6 @@ services:
     volumes:
       - pg_sur_data:/var/lib/postgresql/data
       - ./backend/docker/init-scripts/postgres-sur:/docker-entrypoint-initdb.d:ro
-      - ./backend/docker/certs:/certs:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d rodandoando_sur"]
       interval: 10s
@@ -71,7 +70,8 @@ services:
       rodandoando_net:
         ipv4_address: 172.28.0.12
 
-  # 3. NODO RÉPLICA STANDBY (Read-Only / Failover del Nodo Norte con WAL sobre SSL)
+  # 3. NODO RÉPLICA STANDBY (Read-Only / Failover del Nodo Norte)
+
   pg_nodo_replica_standby:
     image: postgres:16-alpine
     container_name: pg_nodo_replica_standby
@@ -83,7 +83,6 @@ services:
     environment:
       PGUSER: ${DB_REPLICATOR_USER}
       PGPASSWORD: ${DB_REPLICATOR_PASSWORD}
-      PGSSLMODE: require
     depends_on:
       pg_nodo_norte_primary:
         condition: service_healthy
@@ -92,23 +91,18 @@ services:
       if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
         rm -rf /var/lib/postgresql/data/*
         until pg_basebackup -h pg_nodo_norte_primary -p 5432 -U "$$PGUSER" -D /var/lib/postgresql/data -Fp -Xs -R; do
-          echo "Esperando al nodo primario para replicacion TLS..."
+          echo "Esperando al nodo primario para replicacion..."
           sleep 3
         done
-        cp /certs/server.crt /var/lib/postgresql/data/server.crt
-        cp /certs/server.key /var/lib/postgresql/data/server.key
-        cp /certs/ca.crt /var/lib/postgresql/data/ca.crt
         chown -R postgres:postgres /var/lib/postgresql/data
         chmod 0700 /var/lib/postgresql/data
-        chmod 0600 /var/lib/postgresql/data/server.key
       fi
-      exec docker-entrypoint.sh postgres -c hot_standby=on -c ssl=on
+      exec docker-entrypoint.sh postgres -c hot_standby=on
       '
     ports:
       - "127.0.0.1:5435:5432"
     volumes:
       - pg_replica_data:/var/lib/postgresql/data
-      - ./backend/docker/certs:/certs:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d rodandoando_norte"]
       interval: 10s
@@ -118,7 +112,8 @@ services:
       rodandoando_net:
         ipv4_address: 172.28.0.13
 
-  # 4. NODO ANALÍTICO NOSQL (MongoDB 7.0 con requireTLS obligatorio)
+  # 4. NODO ANALÍTICO NOSQL (MongoDB 7.0)
+
   mongo_analitica:
     image: mongo:7.0
     container_name: mongo_analitica
@@ -131,29 +126,13 @@ services:
       MONGO_INITDB_DATABASE: rodandoando_analytics
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
-    command: >
-      --tlsMode requireTLS
-      --tlsCertificateKeyFile /certs/mongodb.pem
-      --tlsCAFile /certs/ca.crt
-      --tlsAllowConnectionsWithoutCertificates
     ports:
       - "127.0.0.1:27017:27017"
     volumes:
       - mongo_analitica_data:/data/db
       - ./backend/docker/init-scripts/mongo:/docker-entrypoint-initdb.d:ro
-      - ./backend/docker/certs:/certs:ro
     healthcheck:
-      test:
-        [
-          "CMD",
-          "mongosh",
-          "--tls",
-          "--tlsCAFile",
-          "/certs/ca.crt",
-          "--quiet",
-          "--eval",
-          "db.adminCommand('ping')",
-        ]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -161,7 +140,8 @@ services:
       rodandoando_net:
         ipv4_address: 172.28.0.20
 
-  # 5. BACKEND API REST (FastAPI + Uvicorn sobre HTTPS TLS 1.2/1.3)
+  # 5. BACKEND API REST (FastAPI + Python 3.12)
+
   api_backend_fastapi:
     build:
       context: ./backend
@@ -173,24 +153,14 @@ services:
     env_file:
       - .env
     environment:
-      DB_SSL_MODE: require
       DB_NORTE_URL: postgresql+asyncpg://${DB_APP_USER}:${DB_APP_PASSWORD}@pg_nodo_norte_primary:5432/rodandoando_norte
       DB_SUR_URL: postgresql+asyncpg://${DB_APP_USER}:${DB_APP_PASSWORD}@pg_nodo_sur_shard:5432/rodandoando_sur
       DB_REPLICA_URL: postgresql+asyncpg://${DB_APP_USER}:${DB_APP_PASSWORD}@pg_nodo_replica_standby:5432/rodandoando_norte
-      MONGO_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo_analitica:27017/rodandoando_analytics?authSource=admin&tls=true
+      MONGO_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo_analitica:27017/rodandoando_analytics?authSource=admin
       DB_SYMMETRIC_KEY: ${DB_SYMMETRIC_KEY}
       SIGNING_PRIVATE_KEY_PEM: ${SIGNING_PRIVATE_KEY_PEM}
-    command: >
-      uvicorn app.main:app
-      --host 0.0.0.0
-      --port 8000
-      --ssl-keyfile /certs/server.key
-      --ssl-certfile /certs/server.crt
-     
     ports:
       - "127.0.0.1:8000:8000"
-    volumes:
-      - ./backend/docker/certs:/certs:ro
     depends_on:
       pg_nodo_norte_primary:
         condition: service_healthy
@@ -202,7 +172,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          'python -c "import ssl, urllib.request; ctx = ssl._create_unverified_context(); urllib.request.urlopen(''https://localhost:8000/health'', context=ctx)"',
+          'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8000/health'')"',
         ]
       interval: 15s
       timeout: 5s
