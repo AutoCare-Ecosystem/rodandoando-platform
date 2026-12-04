@@ -93,6 +93,28 @@ class MockDatabase {
         regionId: RegionOperativa.zonaSur,
         telefono: '449 340 8821',
       ),
+      const Taller(
+        idTaller: 3,
+        idUsuario: 10,
+        nombre: 'Servicio Automotriz Colosio',
+        direccion:
+            'Av. Luis Donaldo Colosio 615, Jardines de la Concepción, Aguascalientes',
+        latitud: 21.928740,
+        longitud: -102.296410,
+        regionId: RegionOperativa.zonaNorte,
+        telefono: '449 912 3340',
+      ),
+      const Taller(
+        idTaller: 4,
+        idUsuario: 11,
+        nombre: 'Centro Técnico Ojocaliente',
+        direccion:
+            'Av. Siglo XXI Sur 1420, Fracc. Morelos I, Aguascalientes',
+        latitud: 21.856910,
+        longitud: -102.261580,
+        regionId: RegionOperativa.zonaSur,
+        telefono: '449 401 7725',
+      ),
     ]);
 
     vehiculos.addAll([

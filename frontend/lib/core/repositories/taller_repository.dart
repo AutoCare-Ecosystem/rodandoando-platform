@@ -4,6 +4,7 @@ import 'exceptions.dart';
 
 /// Contrato de repositorio para la entidad `taller` (PostgreSQL).
 abstract class TallerRepository {
+  Future<List<Taller>> listar({int? regionId});
   Future<Taller?> obtenerPorUsuario(int idUsuario);
   Future<Taller?> obtenerPorId(int idTaller);
   Future<Taller> actualizarTaller(Taller taller);
@@ -13,6 +14,16 @@ class MockTallerRepository implements TallerRepository {
   final MockDatabase _db;
 
   MockTallerRepository({MockDatabase? db}) : _db = db ?? MockDatabase.instance;
+
+  @override
+  Future<List<Taller>> listar({int? regionId}) async {
+    if (regionId == null) {
+      return List.unmodifiable(_db.talleres);
+    }
+    return List.unmodifiable(
+      _db.talleres.where((t) => t.regionId == regionId).toList(),
+    );
+  }
 
   @override
   Future<Taller?> obtenerPorUsuario(int idUsuario) async {

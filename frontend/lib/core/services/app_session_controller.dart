@@ -23,6 +23,7 @@ class AppSessionController extends ChangeNotifier {
 
   Usuario? _usuario;
   Taller? _taller;
+  List<Taller> _talleresDisponibles = [];
   List<Vehiculo> _vehiculos = [];
   List<Servicio> _servicios = [];
   List<BitacoraPersonal> _bitacoras = [];
@@ -46,6 +47,7 @@ class AppSessionController extends ChangeNotifier {
   RolUsuario get rol => _usuario?.rol ?? RolUsuario.conductor;
   int get regionId => _taller?.regionId ?? _usuario?.regionId ?? RegionOperativa.zonaNorte;
   Taller? get taller => _taller;
+  List<Taller> get talleresDisponibles => List.unmodifiable(_talleresDisponibles);
   List<Vehiculo> get vehiculos => List.unmodifiable(_vehiculos);
   List<Servicio> get servicios => List.unmodifiable(_servicios);
   List<BitacoraPersonal> get bitacoras => List.unmodifiable(_bitacoras);
@@ -132,6 +134,7 @@ class AppSessionController extends ChangeNotifier {
     if (user.rol == RolUsuario.taller) {
       _taller = await _tallerRepo.obtenerPorUsuario(user.idUsuario);
       final activeRegion = _taller?.regionId ?? user.regionId;
+      _talleresDisponibles = await _tallerRepo.listar(regionId: activeRegion);
       _vehiculos = await _vehiculoRepo.listarPorRegion(activeRegion);
       _servicios = _taller != null
           ? await _servicioRepo.listarPorTaller(_taller!.idTaller)
@@ -141,6 +144,7 @@ class AppSessionController extends ChangeNotifier {
     } else {
       _taller = null;
       _analiticaTaller = null;
+      _talleresDisponibles = await _tallerRepo.listar();
       _vehiculos = await _vehiculoRepo.listarPorConductor(user.idUsuario);
       _servicios = await _servicioRepo.listarPorConductor(user.idUsuario);
       final allBitacora = <BitacoraPersonal>[];
@@ -247,9 +251,14 @@ class AppSessionController extends ChangeNotifier {
     return created;
   }
 
+  Future<List<Taller>> listarTalleres({int? regionId}) {
+    return _tallerRepo.listar(regionId: regionId);
+  }
+
   void cerrarSesion() {
     _usuario = null;
     _taller = null;
+    _talleresDisponibles = [];
     _vehiculos = [];
     _servicios = [];
     _bitacoras = [];
