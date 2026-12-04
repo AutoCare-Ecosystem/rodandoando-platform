@@ -66,8 +66,3 @@ venv/
 .env
 .env.local
 .env.*.local
-
-# Certificates and keys
-backend/docker/certs/*.key
-backend/docker/certs/*.crt
-backend/docker/certs/*.pem

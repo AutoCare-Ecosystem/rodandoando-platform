@@ -1,7 +1,5 @@
 """Async MongoDB client for analytical logs and metrics."""
 
-import os
-
 from motor.motor_asyncio import (
     AsyncIOMotorClient,
     AsyncIOMotorCollection,
@@ -18,10 +16,7 @@ def get_mongo_client() -> AsyncIOMotorClient:
     global _mongo_client
     if _mongo_client is None:
         settings = get_settings()
-        kwargs: dict[str, object] = {}
-        if "tls=true" in settings.mongo_url and os.path.exists("/certs/ca.crt"):
-            kwargs["tlsCAFile"] = "/certs/ca.crt"
-        _mongo_client = AsyncIOMotorClient(settings.mongo_url, **kwargs)
+        _mongo_client = AsyncIOMotorClient(settings.mongo_url)
     return _mongo_client
 
 

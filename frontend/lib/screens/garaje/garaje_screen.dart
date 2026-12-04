@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../core/data/mock_database.dart';
-import '../../core/models/taller.dart';
 import '../../core/models/usuario.dart';
 import '../../core/models/vehiculo.dart';
 import '../../core/services/app_session_controller.dart';
-import '../../core/services/location_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,31 +9,17 @@ import '../../core/utils/formatters.dart';
 import '../../widgets/common/health_bar.dart';
 import '../../widgets/common/indicador_card.dart';
 import '../../widgets/common/torque_card.dart';
-import '../../widgets/conductor/talleres_cercanos_section.dart';
 import '../vehiculo_detalle/vehiculo_detalle_screen.dart';
 
 /// Pantalla 2 — Cockpit Principal / Inicio (Conductor).
 ///
 /// Muestra el vehículo activo, salud, próximo servicio, gastos e indicadores,
-/// talleres cercanos (GPS en móvil / filtro manual por región en Web y Escritorio)
 /// y enlaza con la vista compartida `VehiculoDetalleScreen`.
 class GarajeScreen extends StatelessWidget {
   final VoidCallback? onAddVehicle;
   final AppSessionController? controller;
-  final LocationService locationService;
 
-  const GarajeScreen({
-    super.key,
-    this.onAddVehicle,
-    this.controller,
-    this.locationService = const GeolocatorLocationService(),
-  });
-
-  List<Taller> get _talleresDisponibles {
-    final deSesion = controller?.talleresDisponibles;
-    if (deSesion != null && deSesion.isNotEmpty) return deSesion;
-    return MockDatabase.instance.talleres;
-  }
+  const GarajeScreen({super.key, this.onAddVehicle, this.controller});
 
   @override
   Widget build(BuildContext context) {
@@ -89,14 +72,6 @@ class GarajeScreen extends StatelessWidget {
                 const SizedBox(height: AppSpacing.lg),
                 _buildHechoParaDurar(context),
               ],
-
-              const SizedBox(height: AppSpacing.xl),
-              TalleresCercanosSection(
-                talleres: _talleresDisponibles,
-                locationService: locationService,
-                isDesktop: isDesktop,
-                isMobile: isMobile,
-              ),
             ],
           ),
         );
