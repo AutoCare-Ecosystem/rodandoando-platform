@@ -4,6 +4,8 @@ services:
     image: postgres:16-alpine
     container_name: pg_nodo_norte_primary
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - .env
     environment:
@@ -14,6 +16,7 @@ services:
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       DB_REPLICATOR_USER: ${DB_REPLICATOR_USER}
       DB_REPLICATOR_PASSWORD: ${DB_REPLICATOR_PASSWORD}
+      DB_SYMMETRIC_KEY: ${DB_SYMMETRIC_KEY}
     command: >
       postgres
       -c wal_level=replica
@@ -40,6 +43,8 @@ services:
     image: postgres:16-alpine
     container_name: pg_nodo_sur_shard
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - .env
     environment:
@@ -50,6 +55,7 @@ services:
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       DB_REPLICATOR_USER: ${DB_REPLICATOR_USER}
       DB_REPLICATOR_PASSWORD: ${DB_REPLICATOR_PASSWORD}
+      DB_SYMMETRIC_KEY: ${DB_SYMMETRIC_KEY}
     ports:
       - "127.0.0.1:5434:5432"
     volumes:
@@ -70,6 +76,8 @@ services:
     image: postgres:16-alpine
     container_name: pg_nodo_replica_standby
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - .env
     environment:
@@ -115,6 +123,8 @@ services:
     image: mongo:7.0
     container_name: mongo_analitica
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - .env
     environment:
@@ -158,6 +168,8 @@ services:
       dockerfile: Dockerfile
     container_name: api_backend_fastapi
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - .env
     environment:
@@ -166,12 +178,15 @@ services:
       DB_SUR_URL: postgresql+asyncpg://${DB_APP_USER}:${DB_APP_PASSWORD}@pg_nodo_sur_shard:5432/rodandoando_sur
       DB_REPLICA_URL: postgresql+asyncpg://${DB_APP_USER}:${DB_APP_PASSWORD}@pg_nodo_replica_standby:5432/rodandoando_norte
       MONGO_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo_analitica:27017/rodandoando_analytics?authSource=admin&tls=true
+      DB_SYMMETRIC_KEY: ${DB_SYMMETRIC_KEY}
+      SIGNING_PRIVATE_KEY_PEM: ${SIGNING_PRIVATE_KEY_PEM}
     command: >
       uvicorn app.main:app
       --host 0.0.0.0
       --port 8000
       --ssl-keyfile /certs/server.key
       --ssl-certfile /certs/server.crt
+     
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

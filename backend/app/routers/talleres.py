@@ -6,16 +6,24 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
+from app.core.digital_signature import (
+    get_public_key_pem,
+    sign_payload,
+    verify_payload_signature,
+)
 from app.core.security import get_current_user_payload, require_role
 from app.db.postgres import ShardSessionFactory, get_shard_session_factory
 from app.models.servicio import ServicioTaller
 from app.models.taller import Taller
 from app.models.vehiculo import Vehiculo
 from app.schemas.taller import (
+    CertificadoFirmaResponse,
     ServicioCloseRequest,
     ServicioCreate,
     ServicioResponse,
     TallerResponse,
+    VerificarFirmaRequest,
+    VerificarFirmaResponse,
 )
 
 router = APIRouter(prefix="/talleres", tags=["Talleres y Servicios"])
@@ -145,3 +153,68 @@ async def close_servicio_taller(
         await session.commit()
         await session.refresh(servicio)
         return ServicioResponse.model_validate(servicio)
+
+@router.get("/crypto/llave-publica", response_model=dict[str, str])
+async def obtener_llave_publica() -> dict[str, str]:
+    """Expose the public Ed25519 key so clients or auditors can verify service certificates."""
+    return {
+        "algoritmo": "Ed25519",
+        "llave_publica_pem": get_public_key_pem(),
+    }
+
+
+@router.get("/servicios/{id_servicio}/certificado-firmado", response_model=CertificadoFirmaResponse)
+async def emitir_certificado_firmado(
+    id_servicio: int,
+    user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
+    open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
+) -> CertificadoFirmaResponse:
+    """Issue a digitally signed service certificate using the server's Ed25519 private key."""
+    region_id = int(user_payload.get("region_id", 1))
+    async with open_session(region_id, True) as session:
+        servicio = await session.scalar(
+            select(ServicioTaller).where(ServicioTaller.id_servicio == id_servicio)
+        )
+        if servicio is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Orden de servicio no encontrada.",
+            )
+
+        payload_certificado = {
+            "id_servicio": servicio.id_servicio,
+            "id_vehiculo": servicio.id_vehiculo,
+            "id_taller": servicio.id_taller,
+            "kilometraje": servicio.kilometraje,
+            "tipo_servicio": servicio.tipo_servicio,
+            "costo_total": str(servicio.costo_total),
+            "diagnostico_tecnico": servicio.diagnostico_tecnico or "",
+            "estatus": servicio.estatus,
+            "hash_integridad": servicio.hash_integridad,
+            "region_id": servicio.region_id,
+        }
+        return CertificadoFirmaResponse(
+            payload_certificado=payload_certificado,
+            firma_digital_b64=sign_payload(payload_certificado),
+            llave_publica_pem=get_public_key_pem(),
+        )
+
+
+@router.post("/servicios/verificar-firma", response_model=VerificarFirmaResponse)
+async def verificar_certificado_servicio(
+    body: VerificarFirmaRequest,
+) -> VerificarFirmaResponse:
+    """Verify a service certificate's Ed25519 signature against tampering."""
+    es_valida = verify_payload_signature(
+        payload=body.payload_certificado,
+        signature_b64=body.firma_digital_b64,
+        public_key_pem=body.llave_publica_pem,
+    )
+    return VerificarFirmaResponse(
+        valida=es_valida,
+        detalle=(
+            "Firma digital Ed25519 auténtica: el comprobante no ha sido alterado."
+            if es_valida
+            else "ALERTA: Firma inválida o datos del comprobante alterados."
+        ),
+    )
