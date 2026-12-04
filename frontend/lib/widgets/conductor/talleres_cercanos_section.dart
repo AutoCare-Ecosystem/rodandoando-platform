@@ -251,7 +251,8 @@ class _TalleresCercanosSectionState extends State<TalleresCercanosSection> {
           ),
           if (resultado.requiereAjustesApp ||
               resultado.requiereAjustesUbicacion ||
-              resultado.estado == UbicacionEstado.denegado) ...[
+              resultado.estado == UbicacionEstado.denegado ||
+              resultado.puedeReintentar) ...[
             const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: AppSpacing.sm,
@@ -263,6 +264,13 @@ class _TalleresCercanosSectionState extends State<TalleresCercanosSection> {
                         ? null
                         : () => _consultarUbicacion(solicitarPermiso: true),
                     child: const Text('Permitir ubicación'),
+                  ),
+                if (resultado.estado == UbicacionEstado.noDisponible)
+                  TextButton(
+                    onPressed: _cargandoGps
+                        ? null
+                        : () => _consultarUbicacion(solicitarPermiso: true),
+                    child: const Text('Reintentar'),
                   ),
                 if (resultado.requiereAjustesApp)
                   TextButton(

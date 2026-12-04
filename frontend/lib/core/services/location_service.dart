@@ -202,12 +202,19 @@ class GeolocatorLocationService implements LocationService {
         );
       }
 
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 8),
-        ),
-      );
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 15),
+          ),
+        );
+      } on TimeoutException {
+        // Fallback: usa la última ubicación cacheada por el sistema (ej. Google Maps)
+        pos = await Geolocator.getLastKnownPosition();
+        if (pos == null) rethrow; // Si tampoco hay caché, lanza el TimeoutException original
+      }
 
       return UbicacionResultado(
         estado: UbicacionEstado.concedido,
@@ -233,7 +240,7 @@ class GeolocatorLocationService implements LocationService {
       return const UbicacionResultado(
         estado: UbicacionEstado.noDisponible,
         mensaje:
-            'Tiempo de espera agotado al obtener señal GPS. Usa el filtro por región o reintenta.',
+            'No se pudo obtener tu ubicación a tiempo. Asegúrate de tener buena señal o selecciona tu región manualmente.',
       );
     } on MissingPluginException {
       return const UbicacionResultado(
