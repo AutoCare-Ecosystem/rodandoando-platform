@@ -1,0 +1,20 @@
+[DEFAULT]
+bantime  = 15m
+findtime = 10m
+maxretry = 3
+backend  = systemd
+
+[sshd]
+enabled  = true
+port     = ssh
+filter   = sshd
+maxretry = 3
+
+[rodandoando-api-auth]
+enabled  = true
+port     = 8000
+filter   = rodandoando-api-auth
+logpath  = /var/log/rodandoando/access.log
+maxretry = 5
+findtime = 5m
+bantime  = 15m
