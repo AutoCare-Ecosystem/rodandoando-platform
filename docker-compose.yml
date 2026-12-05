@@ -189,15 +189,17 @@ services:
       MONGO_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo_analitica:27017/rodandoando_analytics?authSource=admin&tls=true
       DB_SYMMETRIC_KEY: ${DB_SYMMETRIC_KEY}
       SIGNING_PRIVATE_KEY_PEM: ${SIGNING_PRIVATE_KEY_PEM}
+      TS_SSL_CERTFILE: ${TS_SSL_CERTFILE:-/certs/server.crt}
+      TS_SSL_KEYFILE: ${TS_SSL_KEYFILE:-/certs/server.key}
     command: >
       uvicorn app.main:app
       --host 0.0.0.0
       --port 8000
-      --ssl-keyfile /certs/server.key
-      --ssl-certfile /certs/server.crt
+      --ssl-keyfile ${TS_SSL_KEYFILE:-/certs/server.key}
+      --ssl-certfile ${TS_SSL_CERTFILE:-/certs/server.crt}
     ports:
-    - "127.0.0.1:8000:8000"
-    - "${TAILSCALE_IP:-127.0.0.1}:8000:8000"
+      - "127.0.0.1:8000:8000"
+      - "${TAILSCALE_IP:-127.0.0.1}:8000:8000"
     volumes:
       - ./backend/docker/certs:/certs:ro
     depends_on:
