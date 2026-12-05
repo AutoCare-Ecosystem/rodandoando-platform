@@ -22,15 +22,20 @@ class Taller {
 
   factory Taller.fromJson(Map<String, dynamic> json) {
     return Taller(
-      idTaller: json['id_taller'] as int,
-      idUsuario: json['id_usuario'] as int,
+      idTaller: (json['id_taller'] as num).toInt(),
+      idUsuario: (json['id_usuario'] as num).toInt(),
       nombre: json['nombre'] as String,
       direccion: json['direccion'] as String,
-      latitud: (json['latitud'] as num).toDouble(),
-      longitud: (json['longitud'] as num).toDouble(),
-      regionId: json['region_id'] as int,
+      latitud: _parseNum(json['latitud']),
+      longitud: _parseNum(json['longitud']),
+      regionId: (json['region_id'] as num).toInt(),
       telefono: json['telefono'] as String?,
     );
+  }
+
+  static double _parseNum(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0.0;
   }
 
   Map<String, dynamic> toJson() => {

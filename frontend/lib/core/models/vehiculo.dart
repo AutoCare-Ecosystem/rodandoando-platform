@@ -13,6 +13,7 @@ class Vehiculo {
   final int regionId;
   final int saludPorcentaje;
   final String? imagenUrl;
+  final bool activo;
 
   // Campos enriquecidos desde JOIN con `usuario` para vistas operativas de Taller.
   final String? propietarioNombre;
@@ -32,6 +33,7 @@ class Vehiculo {
     this.regionId = 1,
     this.saludPorcentaje = 89,
     this.imagenUrl,
+    this.activo = true,
     this.propietarioNombre,
     this.propietarioEmail,
   });
@@ -54,6 +56,7 @@ class Vehiculo {
       regionId: json['region_id'] as int,
       saludPorcentaje: (json['salud_porcentaje'] as int?) ?? 89,
       imagenUrl: json['imagen_url'] as String?,
+      activo: (json['activo'] as bool?) ?? true,
       propietarioNombre: json['propietario_nombre'] as String?,
       propietarioEmail: json['propietario_email'] as String?,
     );
@@ -66,8 +69,10 @@ class Vehiculo {
         'marca': marca,
         'modelo': modelo,
         'anio': anio,
+        'apodo': apodo,
         'kilometraje_actual': kilometrajeActual,
         'region_id': regionId,
+        'activo': activo,
       };
 
   Vehiculo copyWith({
@@ -84,6 +89,7 @@ class Vehiculo {
     int? regionId,
     int? saludPorcentaje,
     String? imagenUrl,
+    bool? activo,
     String? propietarioNombre,
     String? propietarioEmail,
   }) {
@@ -101,6 +107,7 @@ class Vehiculo {
       regionId: regionId ?? this.regionId,
       saludPorcentaje: saludPorcentaje ?? this.saludPorcentaje,
       imagenUrl: imagenUrl ?? this.imagenUrl,
+      activo: activo ?? this.activo,
       propietarioNombre: propietarioNombre ?? this.propietarioNombre,
       propietarioEmail: propietarioEmail ?? this.propietarioEmail,
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models/usuario.dart';
+import '../../core/repositories/exceptions.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../widgets/common/brand_logo.dart';
@@ -9,6 +10,7 @@ import '../registro/registro_screen.dart';
 
 typedef LoginSubmitCallback = Future<void> Function({
   required String email,
+  String password,
   required RolUsuario rol,
   required int regionId,
 });
@@ -16,6 +18,7 @@ typedef LoginSubmitCallback = Future<void> Function({
 typedef RegisterSubmitCallback = Future<void> Function({
   required String nombre,
   required String email,
+  String password,
   required RolUsuario rol,
   required int regionId,
   String? tallerNombre,
@@ -51,6 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passFocus = FocusNode();
   RolUsuario _rolSeleccionado = RolUsuario.conductor;
   bool _enviando = false;
+  String? _errorMsg;
 
   @override
   void dispose() {
@@ -63,13 +67,23 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (_formKey.currentState!.validate() && !_enviando) {
-      setState(() => _enviando = true);
+      setState(() {
+        _enviando = true;
+        _errorMsg = null;
+      });
       try {
         await widget.onLogin(
           email: _emailCtrl.text.trim(),
+          password: _passCtrl.text,
           rol: _rolSeleccionado,
           regionId: RegionOperativa.zonaNorte,
         );
+      } on DomainValidationException catch (e) {
+        if (mounted) setState(() => _errorMsg = e.message);
+      } catch (_) {
+        if (mounted) {
+          setState(() => _errorMsg = 'No se pudo iniciar sesión. Intenta de nuevo.');
+        }
       } finally {
         if (mounted) setState(() => _enviando = false);
       }
@@ -83,6 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
           onRegister: ({
             required String nombre,
             required String email,
+            String password = '',
             required RolUsuario rol,
             required int regionId,
             String? tallerNombre,
@@ -93,6 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
               await widget.onRegister!(
                 nombre: nombre,
                 email: email,
+                password: password,
                 rol: rol,
                 regionId: regionId,
                 tallerNombre: tallerNombre,
@@ -100,7 +116,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 tallerTelefono: tallerTelefono,
               );
             } else {
-              await widget.onLogin(email: email, rol: rol, regionId: regionId);
+              await widget.onLogin(
+                email: email,
+                password: password,
+                rol: rol,
+                regionId: regionId,
+              );
             }
             if (mounted) Navigator.of(context).pop();
           },
@@ -268,6 +289,21 @@ class _LoginScreenState extends State<LoginScreen> {
               Expanded(child: _rolChip(context, 'TALLER', RolUsuario.taller)),
             ],
           ),
+          if (_errorMsg != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                border: Border.all(color: AppColors.error),
+              ),
+              child: Text(
+                _errorMsg!,
+                style: tt.bodySmall?.copyWith(color: AppColors.error),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.xl),
 
           ElevatedButton(

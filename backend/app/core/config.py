@@ -51,7 +51,15 @@ class Settings(BaseSettings):
 
     # CORS & Rate limiting
     cors_origins: list[str] = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:8080"]
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://127.0.0.1:8080",
+            "http://100.86.133.113:8000",
+            "https://100.86.133.113:8000",
+        ]
+    )
+    cors_origin_regex: str | None = (
+        r"^https?://(localhost|127\.0\.0\.1|100\.86\.133\.113)(:\d+)?$"
     )
     rate_limit_requests: int = 120
     rate_limit_window_seconds: int = 60

@@ -13,6 +13,8 @@ import '../../widgets/common/health_bar.dart';
 import '../../widgets/common/indicador_card.dart';
 import '../../widgets/common/servicio_card.dart';
 import '../../widgets/common/torque_card.dart';
+import '../../widgets/conductor/baja_vehiculo_dialog.dart';
+import '../../widgets/conductor/registrar_mantenimiento_modal.dart';
 import '../../widgets/taller/orden_servicio_modals.dart';
 import '../detalle_servicio/detalle_servicio_screen.dart';
 
@@ -104,6 +106,19 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
     }
   }
 
+  Future<void> _darDeBaja(Vehiculo v) async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    final eliminado = await confirmarYDarDeBajaVehiculo(
+      context,
+      controller: ctrl,
+      vehiculo: v,
+    );
+    if (eliminado && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bg = Theme.of(context).scaffoldBackgroundColor;
@@ -184,12 +199,24 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
                 onPressed: _abrirNuevaOrden,
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('Registrar servicio'),
+              )
+            else if (!isTaller && isWide && widget.controller != null)
+              OutlinedButton.icon(
+                onPressed: () => _darDeBaja(v),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  side: BorderSide(color: AppColors.error.withValues(alpha: 0.6)),
+                ),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Dar de baja vehículo'),
               ),
           ],
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Año ${v.anio}  ·  VIN: ${v.vin}${v.placa != null ? '  ·  Placa: ${v.placa}' : ''}',
+          'Año ${v.anio}  ·  VIN: ${v.vin}'
+          '${v.apodo != null && v.apodo!.isNotEmpty ? '  ·  Apodo: ${v.apodo}' : ''}'
+          '${v.placa != null ? '  ·  Placa: ${v.placa}' : ''}',
           style: tt.bodyMedium,
         ),
         if (isTaller && !isWide && widget.controller != null) ...[
@@ -200,6 +227,20 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
               onPressed: _abrirNuevaOrden,
               icon: const Icon(Icons.add, size: 18),
               label: const Text('Registrar servicio'),
+            ),
+          ),
+        ] else if (!isTaller && !isWide && widget.controller != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _darDeBaja(v),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: BorderSide(color: AppColors.error.withValues(alpha: 0.6)),
+              ),
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: const Text('Dar de baja vehículo'),
             ),
           ),
         ],
@@ -323,7 +364,31 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
         // Exclusivo de CONDUCTOR: oculto cuando rol == TALLER
         if (isConductor) ...[
           const SizedBox(height: AppSpacing.xl),
-          Text('Bitácora personal', style: tt.headlineMedium),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            children: [
+              Text('Bitácora personal', style: tt.headlineMedium),
+              if (widget.controller != null)
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final creado = await mostrarModalRegistrarMantenimientoConductor(
+                      context,
+                      controller: widget.controller!,
+                      vehiculoInicial: v,
+                      categoriaInicial: CategoriaBitacora.mantenimientoPropio,
+                    );
+                    if (creado != null && mounted) {
+                      await _cargar();
+                    }
+                  },
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Registrar mantenimiento'),
+                ),
+            ],
+          ),
           const SizedBox(height: AppSpacing.md),
           TorqueCard(
             child: _bitacora.isEmpty

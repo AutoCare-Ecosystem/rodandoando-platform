@@ -11,13 +11,14 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
 from app.db.mongodb import close_mongo_client
-from app.db.postgres import close_all_engines
+from app.db.postgres import close_all_engines, ensure_runtime_columns
 from app.routers import analytics, auth, bitacora, talleres, vehiculos
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Manage startup and graceful shutdown of DB connection pools."""
+    await ensure_runtime_columns()
     yield
     await close_all_engines()
     close_mongo_client()
@@ -43,9 +44,10 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.cors_origin_regex,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
     )
 
     request_log: dict[str, deque[float]] = defaultdict(deque)

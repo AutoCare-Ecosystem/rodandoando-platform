@@ -283,14 +283,23 @@ class TallerDashboardScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(
-                        value: ratio,
-                        minHeight: 6,
-                        backgroundColor: cs.outline.withValues(alpha: 0.4),
-                        valueColor: const AlwaysStoppedAnimation<Color>(AppColors.rojoMazda),
-                      ),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: ratio),
+                      duration: const Duration(milliseconds: 580),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, animatedRatio, _) {
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: animatedRatio,
+                            minHeight: 6,
+                            backgroundColor: cs.outline.withValues(alpha: 0.4),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              AppColors.rojoMazda,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

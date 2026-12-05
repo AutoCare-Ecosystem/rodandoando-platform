@@ -5,7 +5,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 
-from app.core.security import get_current_user_payload
+from app.core.security import get_current_user_payload, require_role
 from app.db.postgres import ShardSessionFactory, get_shard_session_factory
 from app.models.vehiculo import Vehiculo
 from app.schemas.vehiculo import VehiculoCreate, VehiculoResponse
@@ -18,11 +18,17 @@ async def list_vehiculos(
     user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
     open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
 ) -> list[VehiculoResponse]:
-    """List all vehicles belonging to the authenticated conductor."""
+    """List active vehicles belonging to the conductor or active regional shard for TALLER."""
     user_id = int(user_payload["sub"])
     region_id = int(user_payload.get("region_id", 1))
+    role = user_payload.get("rol")
     async with open_session(region_id, True) as session:
-        result = await session.scalars(select(Vehiculo).where(Vehiculo.id_usuario == user_id))
+        stmt = select(Vehiculo).where(Vehiculo.activo.is_(True))
+        if role == "TALLER":
+            stmt = stmt.where(Vehiculo.region_id == region_id)
+        else:
+            stmt = stmt.where(Vehiculo.id_usuario == user_id)
+        result = await session.scalars(stmt)
         return [VehiculoResponse.model_validate(v) for v in result.all()]
 
 
@@ -33,6 +39,7 @@ async def create_vehiculo(
     open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
 ) -> VehiculoResponse:
     """Register a new vehicle for the authenticated user on their regional shard."""
+    user_id = int(user_payload["sub"])
     user_region = int(user_payload.get("region_id", 1))
     if payload.region_id != user_region:
         raise HTTPException(
@@ -43,21 +50,85 @@ async def create_vehiculo(
     async with open_session(user_region, False) as session:
         existing = await session.scalar(select(Vehiculo).where(Vehiculo.vin == payload.vin.upper()))
         if existing is not None:
+            if not existing.activo and existing.id_usuario == user_id:
+                existing.activo = True
+                existing.marca = payload.marca
+                existing.modelo = payload.modelo
+                existing.anio = payload.anio
+                existing.apodo = payload.apodo
+                existing.kilometraje_actual = max(
+                    existing.kilometraje_actual, payload.kilometraje_actual
+                )
+                await session.commit()
+                await session.refresh(existing)
+                return VehiculoResponse.model_validate(existing)
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Ya existe un vehículo registrado con ese VIN.",
             )
 
         vehiculo = Vehiculo(
-            id_usuario=int(user_payload["sub"]),
+            id_usuario=user_id,
             vin=payload.vin.upper(),
             marca=payload.marca,
             modelo=payload.modelo,
             anio=payload.anio,
+            apodo=payload.apodo,
             kilometraje_actual=payload.kilometraje_actual,
             region_id=payload.region_id,
+            activo=True,
         )
         session.add(vehiculo)
         await session.commit()
         await session.refresh(vehiculo)
         return VehiculoResponse.model_validate(vehiculo)
+
+
+async def _soft_delete_vehiculo(
+    id_vehiculo: int,
+    user_payload: dict[str, Any],
+    open_session: ShardSessionFactory,
+) -> VehiculoResponse:
+    user_id = int(user_payload["sub"])
+    user_region = int(user_payload.get("region_id", 1))
+    async with open_session(user_region, False) as session:
+        vehiculo = await session.scalar(
+            select(Vehiculo).where(
+                Vehiculo.id_vehiculo == id_vehiculo,
+                Vehiculo.activo.is_(True),
+            )
+        )
+        if vehiculo is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Vehículo no encontrado.",
+            )
+        if vehiculo.id_usuario != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tienes permiso para dar de baja este vehículo.",
+            )
+        vehiculo.activo = False
+        await session.commit()
+        await session.refresh(vehiculo)
+        return VehiculoResponse.model_validate(vehiculo)
+
+
+@router.delete("/{id_vehiculo}", response_model=VehiculoResponse)
+async def delete_vehiculo_logico(
+    id_vehiculo: int,
+    user_payload: Annotated[dict[str, Any], Depends(require_role("CONDUCTOR"))],
+    open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
+) -> VehiculoResponse:
+    """Logically deactivate a vehicle (`activo = False`) preserving historical logs."""
+    return await _soft_delete_vehiculo(id_vehiculo, user_payload, open_session)
+
+
+@router.patch("/{id_vehiculo}/baja", response_model=VehiculoResponse)
+async def baja_logica_vehiculo(
+    id_vehiculo: int,
+    user_payload: Annotated[dict[str, Any], Depends(require_role("CONDUCTOR"))],
+    open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
+) -> VehiculoResponse:
+    """Logically deactivate a vehicle (`activo = False`) preserving historical logs."""
+    return await _soft_delete_vehiculo(id_vehiculo, user_payload, open_session)

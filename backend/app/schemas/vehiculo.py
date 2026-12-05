@@ -14,6 +14,7 @@ class VehiculoCreate(BaseModel):
     marca: str = Field(..., min_length=1, max_length=60)
     modelo: str = Field(..., min_length=1, max_length=60)
     anio: int = Field(..., ge=1950, le=2030)
+    apodo: str | None = Field(default=None, max_length=80)
     kilometraje_actual: int = Field(default=0, ge=0)
     region_id: Literal[1, 2]
 
@@ -24,6 +25,11 @@ class VehiculoCreate(BaseModel):
         if not cleaned:
             raise ValueError("Campo obligatorio vacío.")
         return cleaned
+
+    @field_validator("apodo")
+    @classmethod
+    def validate_apodo(cls, v: str | None) -> str | None:
+        return ensure_safe_text(v)
 
 
 class VehiculoResponse(BaseModel):
@@ -37,5 +43,7 @@ class VehiculoResponse(BaseModel):
     marca: str
     modelo: str
     anio: int
+    apodo: str | None = None
     kilometraje_actual: int
     region_id: int
+    activo: bool = True

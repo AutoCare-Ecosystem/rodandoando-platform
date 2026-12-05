@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/models/usuario.dart';
 import '../core/services/app_session_controller.dart';
+import '../core/services/notification_service.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_theme.dart';
@@ -13,6 +14,7 @@ import '../screens/servicios/servicios_screen.dart';
 import '../screens/taller/taller_dashboard_screen.dart';
 import '../screens/taller/vehiculos_zona_screen.dart';
 import '../widgets/common/brand_logo.dart';
+import '../widgets/common/tutorial_guiado_overlay.dart';
 import '../widgets/taller/orden_servicio_modals.dart';
 
 /// Shell de navegación principal parametrizado por rol (`CONDUCTOR` y `TALLER`).
@@ -42,6 +44,219 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _currentIndex = 0;
   bool _showAltaVehiculo = false;
+  int _tutorialStep = 0;
+  bool _tutorialActivoPrevio = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tutorialActivoPrevio = widget.controller.mostrarTutorialGuiado;
+    widget.controller.addListener(_onControllerChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revisarAlertasUrgentes());
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+      _tutorialActivoPrevio = widget.controller.mostrarTutorialGuiado;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    final tutorialActivo = widget.controller.mostrarTutorialGuiado;
+    if (tutorialActivo && !_tutorialActivoPrevio) {
+      setState(() {
+        _tutorialStep = 0;
+        _currentIndex = 0;
+        _showAltaVehiculo = false;
+      });
+    }
+    _tutorialActivoPrevio = tutorialActivo;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revisarAlertasUrgentes());
+  }
+
+  void _revisarAlertasUrgentes() {
+    if (!mounted) return;
+    final urgentes = widget.controller.consumirAlertasUrgentesPendientes();
+    if (urgentes.isEmpty) return;
+
+    final primera = urgentes.first;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('${primera.titulo}: ${primera.mensaje}'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Ver alertas',
+          onPressed: _mostrarCentroNotificaciones,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _mostrarCentroNotificaciones() async {
+    final isWide = MediaQuery.sizeOf(context).width >= AppTheme.mobileBreakpoint;
+    final alertas = widget.controller.alertas;
+
+    Widget buildContenido(BuildContext modalCtx) {
+      final tt = Theme.of(modalCtx).textTheme;
+      final cs = Theme.of(modalCtx).colorScheme;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CENTRO DE ALERTAS',
+                      style: tt.labelSmall?.copyWith(
+                        color: AppColors.rojoMazda,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text('Notificaciones', style: tt.headlineMedium),
+                  ],
+                ),
+              ),
+              if (alertas.isNotEmpty)
+                TextButton(
+                  onPressed: () {
+                    widget.controller.marcarAlertasComoLeidas();
+                    Navigator.of(modalCtx).pop();
+                  },
+                  child: const Text('Marcar leídas'),
+                ),
+              IconButton(
+                onPressed: () => Navigator.of(modalCtx).pop(),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (alertas.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+              child: Center(
+                child: Text(
+                  'Sin alertas próximas. Tu mantenimiento está al día.',
+                  style: tt.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: alertas.length,
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+                itemBuilder: (_, i) {
+                  final a = alertas[i];
+                  final leida = widget.controller.esAlertaLeida(a.id);
+                  final Color acento = switch (a.nivel) {
+                    NivelAlerta.critica => AppColors.error,
+                    NivelAlerta.proxima => AppColors.rojoMazda,
+                    NivelAlerta.informativa => cs.secondary,
+                  };
+                  final IconData icono = switch (a.nivel) {
+                    NivelAlerta.critica => Icons.warning_amber_rounded,
+                    NivelAlerta.proxima => Icons.notifications_active_outlined,
+                    NivelAlerta.informativa => Icons.build_circle_outlined,
+                  };
+                  return Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest.withValues(alpha: leida ? 0.2 : 0.45),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                      border: Border.all(
+                        color: leida ? cs.outline : acento.withValues(alpha: 0.65),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(icono, size: 20, color: acento),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(a.titulo, style: tt.titleSmall),
+                              const SizedBox(height: 2),
+                              Text(a.mensaje, style: tt.bodySmall),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            if (a.idVehiculo != null) {
+                              widget.controller.seleccionarVehiculo(a.idVehiculo!);
+                            }
+                            widget.controller.marcarAlertasComoLeidas();
+                            Navigator.of(modalCtx).pop();
+                            _selectTab(a.targetTabIndex);
+                          },
+                          child: const Text('Ver'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      );
+    }
+
+    if (isWide) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          insetPadding: const EdgeInsets.all(AppSpacing.xl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: buildContenido(ctx),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.radiusPanel)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: buildContenido(ctx),
+      ),
+    );
+  }
 
   static const _conductorDestinations = [
     NavigationDestination(icon: Icon(Icons.garage_outlined), selectedIcon: Icon(Icons.garage), label: 'Garaje'),
@@ -81,11 +296,19 @@ class _AppShellState extends State<AppShell> {
 
   Widget get _currentScreen {
     final isTaller = widget.controller.rol == RolUsuario.taller;
+    final showOnboardingAlta =
+        !isTaller && widget.controller.requiereAltaVehiculoInicial;
 
-    if (!isTaller && _showAltaVehiculo) {
+    if (!isTaller && (_showAltaVehiculo || showOnboardingAlta)) {
       return AltaVehiculoScreen(
         controller: widget.controller,
+        esOnboardingInicial: showOnboardingAlta,
         onRegistered: () => _selectTab(0),
+        onOmitirOnboarding: showOnboardingAlta
+            ? () => widget.controller.resolverAltaVehiculoInicial(
+                  mostrarTutorial: true,
+                )
+            : null,
       );
     }
 
@@ -116,7 +339,7 @@ class _AppShellState extends State<AppShell> {
     return switch (_currentIndex) {
       0 => GarajeScreen(onAddVehicle: _openAltaVehiculo, controller: widget.controller),
       1 => ServiciosScreen(rol: RolUsuario.conductor, controller: widget.controller),
-      2 => const GastosScreen(),
+      2 => GastosScreen(controller: widget.controller),
       3 => PerfilScreen(
           controller: widget.controller,
           themeMode: widget.themeMode,
@@ -129,7 +352,10 @@ class _AppShellState extends State<AppShell> {
 
   String get _breadcrumb {
     final isTaller = widget.controller.rol == RolUsuario.taller;
-    if (!isTaller && _showAltaVehiculo) return 'Añadir vehículo';
+    if (!isTaller &&
+        (_showAltaVehiculo || widget.controller.requiereAltaVehiculoInicial)) {
+      return 'Añadir vehículo';
+    }
     if (isTaller) {
       return switch (_currentIndex) {
         0 => 'Panel Taller',
@@ -148,6 +374,53 @@ class _AppShellState extends State<AppShell> {
     };
   }
 
+  Widget _buildOfflineBanner(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Material(
+      color: AppColors.atencion.withValues(alpha: 0.16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.xs,
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.cloud_off_outlined, size: 16, color: AppColors.atencion),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                'Modo sin conexión · Mostrando datos locales guardados.',
+                style: tt.bodySmall,
+              ),
+            ),
+            TextButton(
+              onPressed: widget.controller.recargarDatos,
+              child: const Text('Reintentar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _avanzarTutorial(int delta) {
+    final next = (_tutorialStep + delta).clamp(0, 3);
+    setState(() {
+      _tutorialStep = next;
+      _currentIndex = next;
+      _showAltaVehiculo = false;
+    });
+  }
+
+  void _finalizarTutorial() {
+    widget.controller.completarTutorialGuiado();
+    setState(() {
+      _tutorialStep = 0;
+      _currentIndex = 0;
+      _showAltaVehiculo = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -158,63 +431,87 @@ class _AppShellState extends State<AppShell> {
       builder: (context, _) {
         final isTaller = widget.controller.rol == RolUsuario.taller;
         final destinations = isTaller ? _tallerDestinations : _conductorDestinations;
+        final showTutorial = widget.controller.mostrarTutorialGuiado &&
+            !widget.controller.requiereAltaVehiculoInicial;
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final isDesktop = width >= AppTheme.desktopBreakpoint;
-            final isTablet = width >= AppTheme.mobileBreakpoint && !isDesktop;
+        return Stack(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final isDesktop = width >= AppTheme.desktopBreakpoint;
+                final isTablet = width >= AppTheme.mobileBreakpoint && !isDesktop;
 
-            if (isDesktop || isTablet) {
-              return Scaffold(
-                backgroundColor: bg,
-                body: Row(
-                  children: [
-                    if (isDesktop) _buildSidebar(context, isTaller) else _buildTabletRail(context, isTaller),
-                    const VerticalDivider(width: 1),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          _buildTopBar(context),
-                          const Divider(height: 1),
-                          Expanded(child: _currentScreen),
-                        ],
+                if (isDesktop || isTablet) {
+                  return Scaffold(
+                    backgroundColor: bg,
+                    body: Row(
+                      children: [
+                        if (isDesktop) _buildSidebar(context, isTaller) else _buildTabletRail(context, isTaller),
+                        const VerticalDivider(width: 1),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              _buildTopBar(context),
+                              const Divider(height: 1),
+                              if (widget.controller.modoOffline) _buildOfflineBanner(context),
+                              Expanded(child: _currentScreen),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                // ── Móvil (< 600px) ──
+                return Scaffold(
+                  backgroundColor: bg,
+                  appBar: AppBar(
+                    backgroundColor: cs.surface,
+                    titleSpacing: AppSpacing.lg,
+                    title: const BrandLogo(fontSize: 16),
+                    actions: [
+                      _NotificationBellButton(
+                        unreadCount: widget.controller.alertasNoLeidasCount,
+                        onPressed: _mostrarCentroNotificaciones,
                       ),
+                      IconButton(
+                        tooltip: widget.themeMode == ThemeMode.dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
+                        icon: Icon(
+                          widget.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                        ),
+                        onPressed: widget.onToggleTheme,
+                      ),
+                    ],
+                    bottom: const PreferredSize(
+                      preferredSize: Size.fromHeight(1),
+                      child: Divider(height: 1),
                     ),
-                  ],
-                ),
-              );
-            }
-
-            // ── Móvil (< 600px) ──
-            return Scaffold(
-              backgroundColor: bg,
-              appBar: AppBar(
-                backgroundColor: cs.surface,
-                titleSpacing: AppSpacing.lg,
-                title: const BrandLogo(fontSize: 16),
-                actions: [
-                  IconButton(
-                    tooltip: widget.themeMode == ThemeMode.dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
-                    icon: Icon(
-                      widget.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                    ),
-                    onPressed: widget.onToggleTheme,
                   ),
-                ],
-                bottom: const PreferredSize(
-                  preferredSize: Size.fromHeight(1),
-                  child: Divider(height: 1),
-                ),
+                  body: Column(
+                    children: [
+                      if (widget.controller.modoOffline) _buildOfflineBanner(context),
+                      Expanded(child: _currentScreen),
+                    ],
+                  ),
+                  bottomNavigationBar: NavigationBar(
+                    selectedIndex: _currentIndex,
+                    onDestinationSelected: _selectTab,
+                    destinations: destinations,
+                  ),
+                );
+              },
+            ),
+            if (showTutorial)
+              TutorialGuiadoOverlay(
+                rol: widget.controller.rol,
+                stepIndex: _tutorialStep,
+                onPrevious: () => _avanzarTutorial(-1),
+                onNext: () => _avanzarTutorial(1),
+                onFinish: _finalizarTutorial,
               ),
-              body: _currentScreen,
-              bottomNavigationBar: NavigationBar(
-                selectedIndex: _currentIndex,
-                onDestinationSelected: _selectTab,
-                destinations: destinations,
-              ),
-            );
-          },
+          ],
         );
       },
     );
@@ -309,7 +606,8 @@ class _AppShellState extends State<AppShell> {
     final bg = Theme.of(context).scaffoldBackgroundColor;
     final usuario = widget.controller.usuario;
     final taller = widget.controller.taller;
-    final vehPrincipal = widget.controller.vehiculos.isNotEmpty ? widget.controller.vehiculos.first : null;
+    final vehiculos = widget.controller.vehiculos;
+    final vehActivo = widget.controller.vehiculoActivo;
 
     return Container(
       width: 232,
@@ -356,36 +654,90 @@ class _AppShellState extends State<AppShell> {
                         children: [
                           Text(isTaller ? 'MI TALLER' : 'MI GARAJE', style: tt.labelSmall),
                           const SizedBox(height: AppSpacing.md),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(AppSpacing.lg),
-                            decoration: BoxDecoration(
-                              color: bg,
-                              borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
-                              border: Border.all(color: cs.outline),
-                            ),
-                            child: isTaller
-                                ? Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(taller?.nombre ?? 'Taller autorizado', style: tt.titleSmall),
-                                    ],
-                                  )
-                                : Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(vehPrincipal?.marca ?? 'Mercedes-Benz', style: tt.titleSmall),
-                                      const SizedBox(height: AppSpacing.xs),
-                                      Text(
-                                        vehPrincipal != null
-                                            ? '${vehPrincipal.modelo} · ${vehPrincipal.anio}'
-                                            : '190E 2.5-16 Evo II · 1990',
-                                        style: tt.bodySmall,
+                          if (isTaller)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(AppSpacing.lg),
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                                border: Border.all(color: cs.outline),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(taller?.nombre ?? 'Taller autorizado', style: tt.titleSmall),
+                                ],
+                              ),
+                            )
+                          else if (vehiculos.isEmpty)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(AppSpacing.lg),
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                                border: Border.all(color: cs.outline),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Sin vehículos', style: tt.titleSmall),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text('Añade tu primer vehículo', style: tt.bodySmall),
+                                ],
+                              ),
+                            )
+                          else
+                            Column(
+                              children: vehiculos.map((v) {
+                                final isSelected = vehActivo?.idVehiculo == v.idVehiculo;
+                                final sub = (v.apodo != null && v.apodo!.isNotEmpty)
+                                    ? '${v.modelo} · ${v.anio} (${v.apodo})'
+                                    : '${v.modelo} · ${v.anio}';
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                                  child: InkWell(
+                                    onTap: () {
+                                      widget.controller.seleccionarVehiculo(v.idVehiculo);
+                                      _selectTab(0);
+                                    },
+                                    borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                                    child: Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(AppSpacing.md),
+                                      decoration: BoxDecoration(
+                                        color: bg,
+                                        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                                        border: Border.all(
+                                          color: isSelected ? AppColors.rojoMazda : cs.outline,
+                                          width: isSelected ? 1.4 : 1.0,
+                                        ),
                                       ),
-                                    ],
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            v.marca,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: tt.titleSmall,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            sub,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: tt.bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
+                                );
+                              }).toList(),
+                            ),
+                          const SizedBox(height: AppSpacing.sm),
                           InkWell(
                             onTap: isTaller ? _openNuevaOrdenTaller : _openAltaVehiculo,
                             borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
@@ -478,10 +830,64 @@ class _AppShellState extends State<AppShell> {
             ),
             onPressed: widget.onToggleTheme,
           ),
-          IconButton(
-            icon: Icon(Icons.notifications_outlined, color: tt.bodyMedium?.color),
-            onPressed: () {},
+          _NotificationBellButton(
+            unreadCount: widget.controller.alertasNoLeidasCount,
+            onPressed: _mostrarCentroNotificaciones,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotificationBellButton extends StatelessWidget {
+  final int unreadCount;
+  final VoidCallback onPressed;
+
+  const _NotificationBellButton({
+    required this.unreadCount,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return IconButton(
+      tooltip: unreadCount > 0
+          ? '$unreadCount notificaciones pendientes'
+          : 'Notificaciones',
+      onPressed: onPressed,
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(
+            unreadCount > 0
+                ? Icons.notifications_active_outlined
+                : Icons.notifications_outlined,
+            color: unreadCount > 0 ? AppColors.rojoMazda : tt.bodyMedium?.color,
+          ),
+          if (unreadCount > 0)
+            Positioned(
+              right: -4,
+              top: -4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: AppColors.rojoMazda,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                child: Text(
+                  unreadCount > 9 ? '9+' : '$unreadCount',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.niebla,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

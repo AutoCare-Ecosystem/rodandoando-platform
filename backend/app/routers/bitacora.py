@@ -48,7 +48,10 @@ async def create_bitacora_entry(
 
     async with open_session(region_id, False) as session:
         vehiculo = await session.scalar(
-            select(Vehiculo).where(Vehiculo.id_vehiculo == payload.id_vehiculo)
+            select(Vehiculo).where(
+                Vehiculo.id_vehiculo == payload.id_vehiculo,
+                Vehiculo.activo.is_(True),
+            )
         )
         if vehiculo is None:
             raise HTTPException(

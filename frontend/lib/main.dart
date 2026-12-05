@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'core/services/app_session_controller.dart';
+import 'core/services/local_storage_service.dart';
 import 'core/theme/app_theme.dart';
 import 'navigation/app_shell.dart';
 import 'screens/login/login_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const RodandoAndoApp());
 }
 
 /// Raíz de la aplicación Rodando Ando — plataforma de gestión vehicular.
 class RodandoAndoApp extends StatefulWidget {
-  const RodandoAndoApp({super.key});
+  final AppSessionController? sessionController;
+
+  const RodandoAndoApp({super.key, this.sessionController});
 
   @override
   State<RodandoAndoApp> createState() => _RodandoAndoAppState();
@@ -18,18 +22,40 @@ class RodandoAndoApp extends StatefulWidget {
 
 class _RodandoAndoAppState extends State<RodandoAndoApp> {
   ThemeMode _themeMode = ThemeMode.dark;
-  final AppSessionController _sessionController = AppSessionController();
+  late final AppSessionController _sessionController;
+  final LocalStorageService _storage = LocalStorageService();
+  late final bool _ownsController;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.sessionController == null;
+    _sessionController = widget.sessionController ?? AppSessionController();
+    _inicializarApp();
+  }
+
+  Future<void> _inicializarApp() async {
+    final isDark = await _storage.loadThemeDark();
+    if (mounted) {
+      setState(() => _themeMode = isDark ? ThemeMode.dark : ThemeMode.light);
+    }
+    await _sessionController.restaurarSesion();
+  }
 
   @override
   void dispose() {
-    _sessionController.dispose();
+    if (_ownsController) {
+      _sessionController.dispose();
+    }
     super.dispose();
   }
 
   void _toggleTheme() {
+    final nextDark = _themeMode != ThemeMode.dark;
     setState(() {
-      _themeMode = _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+      _themeMode = nextDark ? ThemeMode.dark : ThemeMode.light;
     });
+    _storage.saveThemeMode(nextDark);
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../data/mock_database.dart';
 import '../models/log_metrica_analitica.dart';
 import '../models/servicio.dart';
+import '../network/api_client.dart';
 import '../utils/formatters.dart';
 import '../utils/sha256.dart';
 import 'exceptions.dart';
@@ -35,6 +36,97 @@ abstract class ServicioRepository {
   });
 }
 
+/// Implementación conectada a `/talleres/servicios` en FastAPI.
+class HttpServicioRepository implements ServicioRepository {
+  final ApiClient _api;
+
+  HttpServicioRepository(this._api);
+
+  Future<List<Servicio>> _fetch({int? idVehiculo}) async {
+    final data = await _api.getJson(
+      '/talleres/servicios',
+      queryParameters:
+          idVehiculo != null ? {'id_vehiculo': idVehiculo.toString()} : null,
+    );
+    if (data is! List) return const [];
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(Servicio.fromJson)
+        .toList();
+  }
+
+  @override
+  Future<List<Servicio>> listarPorTaller(
+    int idTaller, {
+    EstadoServicio? estado,
+  }) async {
+    final all = await _fetch();
+    return all.where((s) {
+      if (s.idTaller != idTaller) return false;
+      if (estado != null && s.estado != estado) return false;
+      return true;
+    }).toList();
+  }
+
+  @override
+  Future<List<Servicio>> listarPorVehiculo(int idVehiculo) {
+    return _fetch(idVehiculo: idVehiculo);
+  }
+
+  @override
+  Future<List<Servicio>> listarPorConductor(int idUsuario) async {
+    return _fetch();
+  }
+
+  @override
+  Future<Servicio> registrarServicioTaller({
+    required int idVehiculo,
+    required int idTaller,
+    required int kilometraje,
+    required String tipoServicio,
+    required double costoTotal,
+    required String diagnostico,
+    required int regionId,
+  }) async {
+    final data = await _api.postJson(
+      '/talleres/servicios',
+      body: {
+        'id_vehiculo': idVehiculo,
+        'id_taller': idTaller,
+        'kilometraje': kilometraje,
+        'tipo_servicio': tipoServicio.trim(),
+        'costo_total': double.parse(costoTotal.toStringAsFixed(2)),
+        'diagnostico_tecnico': diagnostico.trim(),
+        'region_id': regionId,
+      },
+    );
+    return Servicio.fromJson(data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<Servicio> iniciarOrdenTaller(int idServicio) async {
+    final data = await _api.patchJson('/talleres/servicios/$idServicio/iniciar');
+    return Servicio.fromJson(data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<Servicio> cerrarOrdenTaller({
+    required int idServicio,
+    required String diagnosticoFinal,
+    required double costoFinal,
+    int? nuevoKilometraje,
+  }) async {
+    final data = await _api.patchJson(
+      '/talleres/servicios/$idServicio/cerrar',
+      body: {
+        'diagnostico_final': diagnosticoFinal.trim(),
+        'costo_final': double.parse(costoFinal.toStringAsFixed(2)),
+      },
+    );
+    return Servicio.fromJson(data as Map<String, dynamic>);
+  }
+}
+
 class MockServicioRepository implements ServicioRepository {
   final MockDatabase _db;
 
@@ -57,7 +149,7 @@ class MockServicioRepository implements ServicioRepository {
   @override
   Future<List<Servicio>> listarPorConductor(int idUsuario) async {
     final idsVehiculos = _db.vehiculos
-        .where((v) => v.idUsuario == idUsuario)
+        .where((v) => v.idUsuario == idUsuario && v.activo)
         .map((v) => v.idVehiculo)
         .toSet();
     return _db.servicios.where((s) => idsVehiculos.contains(s.idVehiculo)).toList();

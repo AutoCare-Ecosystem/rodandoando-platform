@@ -1,5 +1,7 @@
 import '../data/mock_database.dart';
 import '../models/taller.dart';
+import '../models/usuario.dart';
+import '../network/api_client.dart';
 import 'exceptions.dart';
 
 /// Contrato de repositorio para la entidad `taller` (PostgreSQL).
@@ -8,6 +10,63 @@ abstract class TallerRepository {
   Future<Taller?> obtenerPorUsuario(int idUsuario);
   Future<Taller?> obtenerPorId(int idTaller);
   Future<Taller> actualizarTaller(Taller taller);
+}
+
+/// Implementación conectada a `/talleres` en FastAPI.
+class HttpTallerRepository implements TallerRepository {
+  final ApiClient _api;
+
+  HttpTallerRepository(this._api);
+
+  Future<List<Taller>> _fetchRegion(int regionId) async {
+    final data = await _api.getJson(
+      '/talleres',
+      queryParameters: {'region_id': regionId.toString()},
+    );
+    if (data is! List) return const [];
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(Taller.fromJson)
+        .toList();
+  }
+
+  @override
+  Future<List<Taller>> listar({int? regionId}) async {
+    if (regionId != null) {
+      return _fetchRegion(regionId);
+    }
+    final results = await Future.wait([
+      _fetchRegion(RegionOperativa.zonaNorte),
+      _fetchRegion(RegionOperativa.zonaSur),
+    ]);
+    return [...results[0], ...results[1]];
+  }
+
+  @override
+  Future<Taller?> obtenerPorUsuario(int idUsuario) async {
+    final all = await listar();
+    for (final t in all) {
+      if (t.idUsuario == idUsuario) return t;
+    }
+    return null;
+  }
+
+  @override
+  Future<Taller?> obtenerPorId(int idTaller) async {
+    final all = await listar();
+    for (final t in all) {
+      if (t.idTaller == idTaller) return t;
+    }
+    return null;
+  }
+
+  @override
+  Future<Taller> actualizarTaller(Taller taller) async {
+    throw const DomainValidationException(
+      'La actualización directa de talleres aún no está habilitada en el backend REST.',
+      code: 'NOT_SUPPORTED',
+    );
+  }
 }
 
 class MockTallerRepository implements TallerRepository {
