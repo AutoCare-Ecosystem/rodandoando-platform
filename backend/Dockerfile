@@ -13,6 +13,7 @@ COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY --chown=appuser:appgroup app ./app
+COPY --chown=appuser:appgroup tests ./tests
 
 USER appuser
 

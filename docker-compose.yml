@@ -25,6 +25,7 @@ services:
       -c hot_standby=on
     ports:
       - "127.0.0.1:5433:5432"
+      - "${TAILSCALE_IP}:5433:5432"
     volumes:
       - pg_norte_data:/var/lib/postgresql/data
       - ./backend/docker/init-scripts/postgres-norte:/docker-entrypoint-initdb.d:ro
@@ -161,15 +162,23 @@ services:
       rodandoando_net:
         ipv4_address: 172.28.0.20
 
-  # 5. BACKEND API REST (FastAPI + Uvicorn sobre HTTPS TLS 1.2/1.3)
+  # 5. BACKEND API REST (FastAPI + Uvicorn sobre HTTPS TLS 1.2/1.3 y usuario no-root)
   api_backend_fastapi:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: api_backend_fastapi
     restart: unless-stopped
+    user: "10001:10001"
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/appuser/.cache
+      - /app/.pytest_cache
     env_file:
       - .env
     environment:
@@ -186,9 +195,9 @@ services:
       --port 8000
       --ssl-keyfile /certs/server.key
       --ssl-certfile /certs/server.crt
-     
     ports:
-      - "127.0.0.1:8000:8000"
+    - "127.0.0.1:8000:8000"
+    - "${TAILSCALE_IP:-127.0.0.1}:8000:8000"
     volumes:
       - ./backend/docker/certs:/certs:ro
     depends_on:
