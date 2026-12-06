@@ -67,9 +67,23 @@ def create_app() -> FastAPI:
         timestamps.append(now)
 
         response: Response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains",
+        )
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "geolocation=(), microphone=(), camera=()",
+        )
+        response.headers.setdefault("Cross-Origin-Embedder-Policy", "unsafe-none")
+        if request.url.path.startswith("/auth"):
+            response.headers.setdefault(
+                "Cache-Control",
+                "no-store, no-cache, must-revalidate, private",
+            )
         return response
 
     @app.exception_handler(SQLAlchemyError)
@@ -84,6 +98,11 @@ def create_app() -> FastAPI:
                 )
             },
         )
+
+    @app.get("/", include_in_schema=False)
+    async def root_status() -> dict[str, str]:
+        """Root service status endpoint."""
+        return {"service": "rodandoando-api", "status": "ok"}
 
     @app.get("/health", tags=["Sistema"])
     async def health_check() -> dict[str, str]:
