@@ -1,6 +1,6 @@
 """ORM model for the vehiculo table."""
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, SmallInteger, String
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, SmallInteger, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.postgres import Base
@@ -23,8 +23,14 @@ class Vehiculo(Base):
     marca: Mapped[str] = mapped_column(String(60), nullable=False)
     modelo: Mapped[str] = mapped_column(String(60), nullable=False)
     anio: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    apodo: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    carroceria: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    color_hex: Mapped[str | None] = mapped_column(String(12), nullable=True)
     kilometraje_actual: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     region_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    activo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true", index=True
+    )
 
     propietario = relationship("Usuario", back_populates="vehiculos")
     bitacoras = relationship("BitacoraPersonal", back_populates="vehiculo", cascade="all, delete-orphan")

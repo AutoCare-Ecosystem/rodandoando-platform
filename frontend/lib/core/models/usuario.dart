@@ -53,13 +53,16 @@ class Usuario {
   });
 
   factory Usuario.fromJson(Map<String, dynamic> json) {
+    final rawFecha = json['fecha_registro']?.toString();
     return Usuario(
-      idUsuario: json['id_usuario'] as int,
+      idUsuario: (json['id_usuario'] as num).toInt(),
       nombre: json['nombre'] as String,
       email: json['email'] as String,
       rol: RolUsuario.fromDb(json['rol'] as String?),
-      regionId: json['region_id'] as int,
-      fechaRegistro: DateTime.parse(json['fecha_registro'] as String),
+      regionId: (json['region_id'] as num).toInt(),
+      fechaRegistro: rawFecha != null
+          ? (DateTime.tryParse(rawFecha) ?? DateTime.now())
+          : DateTime.now(),
     );
   }
 

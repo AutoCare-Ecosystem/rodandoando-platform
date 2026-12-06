@@ -29,8 +29,12 @@ CREATE TABLE vehiculo (
     marca               VARCHAR(60)  NOT NULL,
     modelo              VARCHAR(60)  NOT NULL,
     anio                SMALLINT     NOT NULL CHECK (anio >= 1950 AND anio <= 2030),
+    apodo               VARCHAR(80),
+    carroceria          VARCHAR(30),
+    color_hex           VARCHAR(12),
     kilometraje_actual  INTEGER      NOT NULL DEFAULT 0 CHECK (kilometraje_actual >= 0),
-    region_id           INTEGER      NOT NULL
+    region_id           INTEGER      NOT NULL,
+    activo              BOOLEAN      NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE taller (
@@ -72,6 +76,7 @@ CREATE TABLE servicio_taller (
 CREATE INDEX idx_usuario_region    ON usuario(region_id);
 CREATE INDEX idx_vehiculo_usuario  ON vehiculo(id_usuario);
 CREATE INDEX idx_vehiculo_region   ON vehiculo(region_id);
+CREATE INDEX idx_vehiculo_activo   ON vehiculo(activo);
 CREATE INDEX idx_taller_region     ON taller(region_id);
 CREATE INDEX idx_bitacora_vehiculo ON bitacora_personal(id_vehiculo);
 CREATE INDEX idx_bitacora_region   ON bitacora_personal(region_id);

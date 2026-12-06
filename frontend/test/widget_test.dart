@@ -7,12 +7,19 @@ import 'package:rodandoando_platform/core/services/app_session_controller.dart';
 import 'package:rodandoando_platform/core/utils/sha256.dart';
 import 'package:rodandoando_platform/main.dart';
 import 'package:rodandoando_platform/widgets/common/brand_logo.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('App arranca, mueve foco con Enter y navega a registro', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const RodandoAndoApp());
+    await tester.pumpWidget(
+      RodandoAndoApp(sessionController: AppSessionController.mock()),
+    );
     expect(find.byType(BrandLogo), findsOneWidget);
     expect(find.text('Bienvenido'), findsOneWidget);
     expect(find.text('Iniciar sesión'), findsOneWidget);
@@ -58,7 +65,12 @@ void main() {
         'Hash de integridad',
       ];
 
-      await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+      await tester.pumpWidget(
+        RodandoAndoApp(
+          key: UniqueKey(),
+          sessionController: AppSessionController.mock(),
+        ),
+      );
       await tester.pumpAndSettle();
       for (final referencia in referenciasInternas) {
         expect(find.textContaining(referencia), findsNothing);
@@ -80,7 +92,12 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+      await tester.pumpWidget(
+        RodandoAndoApp(
+          key: UniqueKey(),
+          sessionController: AppSessionController.mock(),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
@@ -108,7 +125,12 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+      await tester.pumpWidget(
+        RodandoAndoApp(
+          key: UniqueKey(),
+          sessionController: AppSessionController.mock(),
+        ),
+      );
       await tester.pumpAndSettle();
 
       final fields = find.byType(TextFormField);
@@ -164,7 +186,7 @@ void main() {
       isTrue,
     );
 
-    final ctrl = AppSessionController();
+    final ctrl = AppSessionController.mock();
     await ctrl.iniciarSesion(
       email: 'taller.norte@rodando.com',
       rol: RolUsuario.taller,
@@ -199,7 +221,12 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+      await tester.pumpWidget(
+        RodandoAndoApp(
+          key: UniqueKey(),
+          sessionController: AppSessionController.mock(),
+        ),
+      );
       await tester.pumpAndSettle();
 
       final fields = find.byType(TextFormField);
@@ -236,7 +263,12 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    await tester.pumpWidget(RodandoAndoApp(key: UniqueKey()));
+    await tester.pumpWidget(
+      RodandoAndoApp(
+        key: UniqueKey(),
+        sessionController: AppSessionController.mock(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextFormField);

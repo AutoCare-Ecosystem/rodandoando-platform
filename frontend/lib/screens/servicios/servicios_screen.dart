@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../core/models/gasto.dart';
 import '../../core/models/servicio.dart';
 import '../../core/models/usuario.dart';
+import '../../core/models/vehiculo.dart';
 import '../../core/repositories/exceptions.dart';
 import '../../core/services/app_session_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/utils/maintenance_scheduler.dart';
 import '../../widgets/common/servicio_card.dart';
 import '../../widgets/common/torque_card.dart';
+import '../../widgets/conductor/registrar_mantenimiento_modal.dart';
 import '../../widgets/taller/orden_servicio_modals.dart';
 import '../detalle_servicio/detalle_servicio_screen.dart';
 
@@ -62,6 +67,26 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Orden #${creada.idServicio} registrada como pendiente.')),
       );
+    }
+  }
+
+  Future<void> _registrarMantenimientoConductor() async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    final creado = await mostrarModalRegistrarMantenimientoConductor(
+      context,
+      controller: ctrl,
+      categoriaInicial: CategoriaBitacora.mantenimientoPropio,
+    );
+    if (creado != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Mantenimiento registrado (${AppFormatters.formatMxn(creado.monto)} MXN).',
+          ),
+        ),
+      );
+      setState(() {});
     }
   }
 
@@ -131,7 +156,7 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: isTaller ? _registrarOrdenTaller : () {},
+                      onPressed: isTaller ? _registrarOrdenTaller : _registrarMantenimientoConductor,
                       icon: const Icon(Icons.add, size: 18),
                       label: Text(isTaller ? 'Registrar orden de servicio' : 'Registrar mantenimiento'),
                     ),
@@ -174,7 +199,7 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
             ),
             if (showButton)
               ElevatedButton.icon(
-                onPressed: isTaller ? _registrarOrdenTaller : () {},
+                onPressed: isTaller ? _registrarOrdenTaller : _registrarMantenimientoConductor,
                 icon: const Icon(Icons.add, size: 18),
                 label: Text(isTaller ? 'Registrar orden' : 'Registrar mantenimiento'),
               ),
@@ -233,6 +258,76 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
               ),
             ),
           ),
+        if (!isTaller && widget.controller != null) ...[
+          _buildMantenimientosPropios(context),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildMantenimientosPropios(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final ctrl = widget.controller!;
+    final propios = ctrl.bitacoras
+        .where(
+          (b) =>
+              b.categoria == CategoriaBitacora.mantenimientoPropio ||
+              b.categoria == CategoriaBitacora.refaccion,
+        )
+        .toList();
+
+    if (propios.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppSpacing.md),
+        Text('Mantenimientos propios registrados', style: tt.headlineMedium),
+        const SizedBox(height: AppSpacing.md),
+        TorqueCard(
+          child: Column(
+            children: propios.map((b) {
+              final veh = ctrl.vehiculoPorId(b.idVehiculo);
+              final nombreVeh = veh != null
+                  ? '${veh.marca} ${veh.modelo}${veh.apodo != null ? ' (${veh.apodo})' : ''}'
+                  : 'Vehículo #${b.idVehiculo}';
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (b.notas != null && b.notas!.isNotEmpty)
+                                    ? b.notas!
+                                    : b.categoria.label,
+                                style: tt.titleSmall,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '$nombreVeh · ${AppFormatters.formatFechaCorta(b.fecha)} · ${AppFormatters.formatKm(b.kilometraje)} km',
+                                style: tt.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '${AppFormatters.formatMxn(b.monto)} MXN',
+                          style: tt.titleSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(),
+                ],
+              );
+            }).toList(),
+          ),
+        ),
       ],
     );
   }
@@ -315,13 +410,30 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
 
   Widget _buildBannerRecordatorio(BuildContext context) {
     final tt = Theme.of(context).textTheme;
+    final ctrl = widget.controller;
+    final vehActivo = ctrl?.vehiculoActivo ?? Vehiculo.demo;
+    final prog = calcularProximoMantenimiento(
+      vehiculo: vehActivo,
+      bitacoras: ctrl?.bitacoras ?? const [],
+      servicios: ctrl?.servicios ?? const [],
+    );
+    final kmTexto = prog.kmRestantes <= 0
+        ? 'meta de ${AppFormatters.formatKm(prog.kmObjetivo)} km alcanzada'
+        : 'en ${AppFormatters.formatKm(prog.kmRestantes)} km';
+    final diasTexto = prog.diasRestantes <= 0
+        ? 'fecha límite cumplida'
+        : 'o ${prog.diasRestantes} días (${AppFormatters.formatFechaCorta(prog.fechaObjetivo)})';
+
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('TU PRÓXIMO SERVICIO', style: tt.labelSmall),
+          Text('TU PRÓXIMO SERVICIO · CADA 10,000 KM O 6 MESES', style: tt.labelSmall),
           const SizedBox(height: AppSpacing.sm),
-          Text('Cambio de aceite y filtro en 750 km.', style: tt.headlineMedium),
+          Text(
+            'Mantenimiento programado $kmTexto $diasTexto.',
+            style: tt.headlineMedium,
+          ),
         ],
       ),
     );
@@ -344,10 +456,15 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
     final pend = todos.where((s) => s.estado == EstadoServicio.pendiente).length;
     final proc = todos.where((s) => s.estado == EstadoServicio.enProgreso).length;
     final comp = todos.where((s) => s.estado == EstadoServicio.completado).length;
+    final propios = (widget.controller?.bitacoras ?? const [])
+        .where(
+          (b) =>
+              b.categoria == CategoriaBitacora.mantenimientoPropio ||
+              b.categoria == CategoriaBitacora.refaccion,
+        )
+        .length;
 
-    final vehPrincipal = widget.controller?.vehiculos.isNotEmpty == true
-        ? widget.controller!.vehiculos.first
-        : null;
+    final vehPrincipal = widget.controller?.vehiculoActivo;
 
     return TorqueCard(
       child: Column(
@@ -359,16 +476,20 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
             isTaller
                 ? (widget.controller?.taller?.nombre ?? 'Taller asignado')
                 : (vehPrincipal != null
-                    ? '${vehPrincipal.marca} · ${vehPrincipal.placa ?? vehPrincipal.vin}'
+                    ? '${vehPrincipal.marca} · ${vehPrincipal.apodo ?? vehPrincipal.placa ?? vehPrincipal.vin}'
                     : 'Mercedes-Benz · TOR-190'),
             style: tt.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.xl),
-          _planItem(context, pend.toString().padLeft(2, '0'), 'Pendiente', cs.onSurface),
+          _planItem(context, pend.toString().padLeft(2, '0'), 'Pendiente (taller)', cs.onSurface),
           const SizedBox(height: AppSpacing.lg),
           _planItem(context, proc.toString().padLeft(2, '0'), isTaller ? 'En proceso' : 'En progreso', AppColors.rojoMazda),
           const SizedBox(height: AppSpacing.lg),
-          _planItem(context, comp.toString().padLeft(2, '0'), 'Completado', cs.onSurface),
+          _planItem(context, comp.toString().padLeft(2, '0'), 'Completado (taller)', cs.onSurface),
+          if (!isTaller) ...[
+            const SizedBox(height: AppSpacing.lg),
+            _planItem(context, propios.toString().padLeft(2, '0'), 'Mantenimientos propios', cs.secondary),
+          ],
         ],
       ),
     );
@@ -380,7 +501,7 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
       children: [
         Text(count, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: color)),
         const SizedBox(width: AppSpacing.xl),
-        Text(label, style: tt.bodyLarge),
+        Expanded(child: Text(label, style: tt.bodyLarge)),
       ],
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models/usuario.dart';
+import '../../core/repositories/exceptions.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../widgets/common/brand_logo.dart';
@@ -9,6 +10,7 @@ import '../../widgets/common/torque_text_field.dart';
 typedef RegistroCallback = Future<void> Function({
   required String nombre,
   required String email,
+  String password,
   required RolUsuario rol,
   required int regionId,
   String? tallerNombre,
@@ -34,8 +36,10 @@ class RegistroScreen extends StatefulWidget {
   State<RegistroScreen> createState() => _RegistroScreenState();
 }
 
-class _RegistroScreenState extends State<RegistroScreen> {
+class _RegistroScreenState extends State<RegistroScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
+  late final AnimationController _entryCtrl;
 
   final _nombreCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
@@ -54,10 +58,22 @@ class _RegistroScreenState extends State<RegistroScreen> {
   final _tallerTelFocus = FocusNode();
 
   RolUsuario _rolSeleccionado = RolUsuario.conductor;
+  int _regionSeleccionada = RegionOperativa.zonaNorte;
   bool _enviando = false;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 750),
+    )..forward();
+  }
 
   @override
   void dispose() {
+    _entryCtrl.dispose();
     _nombreCtrl.dispose();
     _emailCtrl.dispose();
     _passCtrl.dispose();
@@ -78,13 +94,17 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
   Future<void> _submit() async {
     if (_formKey.currentState!.validate() && !_enviando) {
-      setState(() => _enviando = true);
+      setState(() {
+        _enviando = true;
+        _errorMsg = null;
+      });
       try {
         await widget.onRegister(
           nombre: _nombreCtrl.text.trim(),
           email: _emailCtrl.text.trim(),
+          password: _passCtrl.text,
           rol: _rolSeleccionado,
-          regionId: RegionOperativa.zonaNorte,
+          regionId: _regionSeleccionada,
           tallerNombre: _rolSeleccionado == RolUsuario.taller ? _tallerNombreCtrl.text.trim() : null,
           tallerDireccion: _rolSeleccionado == RolUsuario.taller ? _tallerDirCtrl.text.trim() : null,
           tallerTelefono: _rolSeleccionado == RolUsuario.taller ? _tallerTelCtrl.text.trim() : null,
@@ -93,6 +113,12 @@ class _RegistroScreenState extends State<RegistroScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('¡Cuenta creada exitosamente!')),
           );
+        }
+      } on DomainValidationException catch (e) {
+        if (mounted) setState(() => _errorMsg = e.message);
+      } catch (_) {
+        if (mounted) {
+          setState(() => _errorMsg = 'No se pudo completar el registro. Verifica tu conexión.');
         }
       } finally {
         if (mounted) setState(() => _enviando = false);
@@ -185,25 +211,34 @@ class _RegistroScreenState extends State<RegistroScreen> {
     return Container(
       color: cs.surface,
       height: double.infinity,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xxxl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const BrandLogo(fontSize: 24),
-              const SizedBox(height: AppSpacing.xl),
-              Text(
-                'Tu garaje digital,\nsiempre contigo.',
-                style: tt.displayLarge?.copyWith(fontSize: 36, height: 1.25),
+      child: FadeTransition(
+        opacity: CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutCubic),
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.03),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutQuart)),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.xxxl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const BrandLogo(fontSize: 24),
+                  const SizedBox(height: AppSpacing.xl),
+                  Text(
+                    'Tu garaje digital,\nsiempre contigo.',
+                    style: tt.displayLarge?.copyWith(fontSize: 36, height: 1.25),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  Text(
+                    'Registra tus vehículos, controla tus mantenimientos y lleva el historial completo en un solo lugar.',
+                    style: tt.bodyLarge?.copyWith(color: tt.bodyMedium?.color),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.xl),
-              Text(
-                'Registra tus vehículos, controla tus mantenimientos y lleva el historial completo en un solo lugar.',
-                style: tt.bodyLarge?.copyWith(color: tt.bodyMedium?.color),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -263,13 +298,13 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
           TorqueTextField(
             label: 'Contraseña',
-            hint: 'Mínimo 6 caracteres',
+            hint: 'Mínimo 8 caracteres',
             controller: _passCtrl,
             focusNode: _passFocus,
             obscureText: true,
             textInputAction: TextInputAction.next,
             onFieldSubmitted: (_) => FocusScope.of(context).requestFocus(_confirmPassFocus),
-            validator: (v) => (v == null || v.length < 6) ? 'Mínimo 6 caracteres' : null,
+            validator: (v) => (v == null || v.length < 8) ? 'Mínimo 8 caracteres' : null,
           ),
           const SizedBox(height: AppSpacing.lg),
 
@@ -328,6 +363,41 @@ class _RegistroScreenState extends State<RegistroScreen> {
             ),
           ],
 
+          const SizedBox(height: AppSpacing.lg),
+          Text('Ciudad / Región operativa', style: tt.labelMedium),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              ChoiceChip(
+                label: const Text('Ags. Norte'),
+                selected: _regionSeleccionada == RegionOperativa.zonaNorte,
+                onSelected: (_) => setState(() => _regionSeleccionada = RegionOperativa.zonaNorte),
+              ),
+              ChoiceChip(
+                label: const Text('Ags. Sur'),
+                selected: _regionSeleccionada == RegionOperativa.zonaSur,
+                onSelected: (_) => setState(() => _regionSeleccionada = RegionOperativa.zonaSur),
+              ),
+            ],
+          ),
+
+          if (_errorMsg != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                border: Border.all(color: AppColors.error),
+              ),
+              child: Text(
+                _errorMsg!,
+                style: tt.bodySmall?.copyWith(color: AppColors.error),
+              ),
+            ),
+          ],
+
           const SizedBox(height: AppSpacing.xl),
 
           ElevatedButton(
@@ -348,17 +418,28 @@ class _RegistroScreenState extends State<RegistroScreen> {
       ),
     );
 
+    final animatedForm = FadeTransition(
+      opacity: CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutCubic),
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutQuart)),
+        child: formContent,
+      ),
+    );
+
     if (useCard) {
       return TorqueCard(
         padding: EdgeInsets.all(isCompact ? AppSpacing.lg : AppSpacing.xl),
-        child: formContent,
+        child: animatedForm,
       );
     }
 
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: formContent,
+        child: animatedForm,
       ),
     );
   }

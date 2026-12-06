@@ -87,39 +87,65 @@ double calcularDistanciaKm(
 
 double _aRadianes(double grados) => grados * (math.pi / 180.0);
 
-/// Filtra por región (si aplica) y ordena talleres por cercanía cuando hay GPS.
+/// Filtra por región (si aplica), ordena talleres por cercanía cuando hay GPS
+/// y opcionalmente limita la cantidad mostrada (p. ej. 5 Norte + 5 Sur en "Todas",
+/// o 10 en "Norte"/"Sur").
 List<TallerConDistancia> ordenarTalleresPorCercania({
   required List<Taller> talleres,
   GeoCoordinates? ubicacion,
   int? regionFiltro,
+  int? limiteTodasPorRegion,
+  int? limiteRegionUnica,
 }) {
-  final filtrados = regionFiltro == null
-      ? talleres
-      : talleres.where((t) => t.regionId == regionFiltro).toList();
+  TallerConDistancia toEntry(Taller t) => TallerConDistancia(
+        taller: t,
+        distanciaKm: ubicacion == null
+            ? null
+            : calcularDistanciaKm(
+                ubicacion.latitude,
+                ubicacion.longitude,
+                t.latitud,
+                t.longitud,
+              ),
+      );
 
-  final resultado = filtrados
-      .map(
-        (t) => TallerConDistancia(
-          taller: t,
-          distanciaKm: ubicacion == null
-              ? null
-              : calcularDistanciaKm(
-                  ubicacion.latitude,
-                  ubicacion.longitude,
-                  t.latitud,
-                  t.longitud,
-                ),
-        ),
-      )
-      .toList();
-
-  if (ubicacion != null) {
-    resultado.sort(
-      (a, b) => (a.distanciaKm ?? double.infinity)
-          .compareTo(b.distanciaKm ?? double.infinity),
-    );
+  List<TallerConDistancia> sortEntries(List<TallerConDistancia> entries) {
+    if (ubicacion != null) {
+      entries.sort(
+        (a, b) => (a.distanciaKm ?? double.infinity)
+            .compareTo(b.distanciaKm ?? double.infinity),
+      );
+    }
+    return entries;
   }
-  return resultado;
+
+  if (regionFiltro != null) {
+    final filtrados = sortEntries(
+      talleres.where((t) => t.regionId == regionFiltro).map(toEntry).toList(),
+    );
+    if (limiteRegionUnica != null && filtrados.length > limiteRegionUnica) {
+      return filtrados.take(limiteRegionUnica).toList();
+    }
+    return filtrados;
+  }
+
+  if (limiteTodasPorRegion != null) {
+    final norte = sortEntries(
+      talleres.where((t) => t.regionId == 1).map(toEntry).toList(),
+    ).take(limiteTodasPorRegion);
+    final sur = sortEntries(
+      talleres.where((t) => t.regionId == 2).map(toEntry).toList(),
+    ).take(limiteTodasPorRegion);
+    final otros = sortEntries(
+      talleres
+          .where((t) => t.regionId != 1 && t.regionId != 2)
+          .map(toEntry)
+          .toList(),
+    );
+    return sortEntries([...norte, ...sur, ...otros]);
+  }
+
+  return sortEntries(talleres.map(toEntry).toList());
 }
 
 /// Contrato desacoplado para obtención de ubicación GPS y manejo de permisos.
