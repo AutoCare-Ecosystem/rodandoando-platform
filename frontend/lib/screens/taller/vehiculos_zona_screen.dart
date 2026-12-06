@@ -28,7 +28,9 @@ class _VehiculosZonaScreenState extends State<VehiculosZonaScreen> {
 
   List<Vehiculo> get _filtrados {
     final q = _query.trim().toLowerCase();
-    final lista = widget.controller.vehiculos;
+    final lista = widget.controller.vehiculos
+        .where((vehiculo) => vehiculo.activo)
+        .toList();
     if (q.isEmpty) return lista;
     return lista.where((v) {
       return v.marca.toLowerCase().contains(q) ||
@@ -54,7 +56,10 @@ class _VehiculosZonaScreenState extends State<VehiculosZonaScreen> {
             children: [
               Text(
                 'CLIENTES / VEHÍCULOS',
-                style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
+                style: tt.labelSmall?.copyWith(
+                  color: AppColors.rojoMazda,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
@@ -77,7 +82,10 @@ class _VehiculosZonaScreenState extends State<VehiculosZonaScreen> {
               const SizedBox(height: AppSpacing.xl),
               if (lista.isEmpty)
                 TorqueCard(
-                  child: Text('No se encontraron vehículos que coincidan con tu búsqueda.', style: tt.bodyMedium),
+                  child: Text(
+                    'No se encontraron vehículos que coincidan con tu búsqueda.',
+                    style: tt.bodyMedium,
+                  ),
                 )
               else
                 ...lista.map(
@@ -96,14 +104,19 @@ class _VehiculosZonaScreenState extends State<VehiculosZonaScreen> {
                         ),
                       ),
                       onNuevaOrden: () async {
-                        final creada = await mostrarModalRegistrarServicioTaller(
-                          context,
-                          controller: widget.controller,
-                          vehiculoInicial: v,
-                        );
+                        final creada =
+                            await mostrarModalRegistrarServicioTaller(
+                              context,
+                              controller: widget.controller,
+                              vehiculoInicial: v,
+                            );
                         if (creada != null && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Orden #${creada.idServicio} registrada.')),
+                            SnackBar(
+                              content: Text(
+                                'Orden #${creada.idServicio} registrada.',
+                              ),
+                            ),
                           );
                         }
                       },
@@ -144,7 +157,10 @@ class _VehiculoZonaCard extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${vehiculo.marca} ${vehiculo.modelo} (${vehiculo.anio})', style: tt.titleMedium),
+              Text(
+                '${vehiculo.marca} ${vehiculo.modelo} (${vehiculo.anio})',
+                style: tt.titleMedium,
+              ),
               const SizedBox(height: 2),
               Text('VIN: ${vehiculo.vin}', style: tt.bodySmall),
             ],
@@ -154,9 +170,18 @@ class _VehiculoZonaCard extends StatelessWidget {
             spacing: AppSpacing.lg,
             runSpacing: AppSpacing.xs,
             children: [
-              Text('Propietario: ${vehiculo.propietarioNombre ?? 'Conductor #${vehiculo.idUsuario}'}', style: tt.bodySmall?.copyWith(color: cs.onSurface)),
-              Text('Odómetro: ${AppFormatters.formatKm(vehiculo.kilometrajeActual)} km', style: tt.bodySmall),
-              Text('Costo/km: ${AppFormatters.formatMxn(costoPorKm, decimals: 2)} MXN', style: tt.bodySmall),
+              Text(
+                'Propietario: ${vehiculo.propietarioNombre ?? 'Conductor #${vehiculo.idUsuario}'}',
+                style: tt.bodySmall?.copyWith(color: cs.onSurface),
+              ),
+              Text(
+                'Odómetro: ${AppFormatters.formatKm(vehiculo.kilometrajeActual)} km',
+                style: tt.bodySmall,
+              ),
+              Text(
+                'Costo/km: ${AppFormatters.formatMxn(costoPorKm, decimals: 2)} MXN',
+                style: tt.bodySmall,
+              ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
@@ -175,7 +200,11 @@ class _VehiculoZonaCard extends StatelessWidget {
                 ),
                 const Text(
                   'Ver expediente →',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.rojoMazda),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.rojoMazda,
+                  ),
                 ),
               ],
             ),

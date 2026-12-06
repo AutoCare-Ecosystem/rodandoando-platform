@@ -36,7 +36,6 @@ class HttpVehiculoRepository implements VehiculoRepository {
     return data
         .whereType<Map<String, dynamic>>()
         .map(Vehiculo.fromJson)
-        .where((v) => v.activo)
         .toList();
   }
 
@@ -94,10 +93,7 @@ class HttpVehiculoRepository implements VehiculoRepository {
     try {
       final data = await _api.patchJson(
         '/vehiculos/$idVehiculo/apariencia',
-        body: {
-          'carroceria': carroceria,
-          'color_hex': colorHex,
-        },
+        body: {'carroceria': carroceria, 'color_hex': colorHex},
       );
       if (data is Map<String, dynamic>) {
         return Vehiculo.fromJson(data);
@@ -170,37 +166,36 @@ class HttpVehiculoRepository implements VehiculoRepository {
 class MockVehiculoRepository implements VehiculoRepository {
   final MockDatabase _db;
 
-  MockVehiculoRepository({MockDatabase? db}) : _db = db ?? MockDatabase.instance;
+  MockVehiculoRepository({MockDatabase? db})
+    : _db = db ?? MockDatabase.instance;
 
   @override
   Future<List<Vehiculo>> listarPorConductor(int idUsuario) async {
-    return _db.vehiculos
-        .where((v) => v.idUsuario == idUsuario && v.activo)
-        .toList();
+    return _db.vehiculos.where((v) => v.idUsuario == idUsuario).toList();
   }
 
   @override
   Future<List<Vehiculo>> listarPorRegion(int regionId) async {
-    return _db.vehiculos
-        .where((v) => v.regionId == regionId && v.activo)
-        .toList();
+    return _db.vehiculos.where((v) => v.regionId == regionId).toList();
   }
 
   @override
   Future<Vehiculo?> obtenerPorId(int idVehiculo) async {
-    final matches = _db.vehiculos.where(
-      (v) => v.idVehiculo == idVehiculo && v.activo,
-    );
+    final matches = _db.vehiculos.where((v) => v.idVehiculo == idVehiculo);
     return matches.isNotEmpty ? matches.first : null;
   }
 
   @override
   Future<Vehiculo> registrarVehiculo(Vehiculo vehiculo) async {
     if (vehiculo.anio < 1950 || vehiculo.anio > 2030) {
-      throw const DomainValidationException('El año del vehículo debe estar entre 1950 y 2030.');
+      throw const DomainValidationException(
+        'El año del vehículo debe estar entre 1950 y 2030.',
+      );
     }
     if (vehiculo.kilometrajeActual < 0) {
-      throw const DomainValidationException('El kilometraje inicial no puede ser negativo.');
+      throw const DomainValidationException(
+        'El kilometraje inicial no puede ser negativo.',
+      );
     }
     final existingIdx = _db.vehiculos.indexWhere(
       (v) => v.vin.toUpperCase() == vehiculo.vin.toUpperCase(),
@@ -222,12 +217,18 @@ class MockVehiculoRepository implements VehiculoRepository {
         _db.vehiculos[existingIdx] = reactivated;
         return reactivated;
       }
-      throw DomainValidationException('Ya existe un vehículo registrado con el VIN ${vehiculo.vin}.');
+      throw DomainValidationException(
+        'Ya existe un vehículo registrado con el VIN ${vehiculo.vin}.',
+      );
     }
 
-    final nextId =
-        _db.vehiculos.isEmpty ? 1 : _db.vehiculos.map((v) => v.idVehiculo).reduce(math.max) + 1;
-    final created = vehiculo.copyWith(id: nextId.toString(), idVehiculo: nextId);
+    final nextId = _db.vehiculos.isEmpty
+        ? 1
+        : _db.vehiculos.map((v) => v.idVehiculo).reduce(math.max) + 1;
+    final created = vehiculo.copyWith(
+      id: nextId.toString(),
+      idVehiculo: nextId,
+    );
     _db.vehiculos.add(created);
     return created;
   }
@@ -262,7 +263,9 @@ class MockVehiculoRepository implements VehiculoRepository {
   }
 
   @override
-  Future<List<BitacoraPersonal>> listarBitacoraPorVehiculo(int idVehiculo) async {
+  Future<List<BitacoraPersonal>> listarBitacoraPorVehiculo(
+    int idVehiculo,
+  ) async {
     return _db.bitacoras.where((b) => b.idVehiculo == idVehiculo).toList();
   }
 
@@ -284,8 +287,9 @@ class MockVehiculoRepository implements VehiculoRepository {
       throw const DomainValidationException('El monto debe ser mayor a 0.');
     }
 
-    final nextId =
-        _db.bitacoras.isEmpty ? 1 : _db.bitacoras.map((b) => b.idRegistro).reduce(math.max) + 1;
+    final nextId = _db.bitacoras.isEmpty
+        ? 1
+        : _db.bitacoras.map((b) => b.idRegistro).reduce(math.max) + 1;
     final created = BitacoraPersonal(
       idRegistro: nextId,
       idVehiculo: entry.idVehiculo,
@@ -298,7 +302,9 @@ class MockVehiculoRepository implements VehiculoRepository {
     );
     _db.bitacoras.insert(0, created);
     if (entry.kilometraje > vehiculo.kilometrajeActual) {
-      _db.vehiculos[vIdx] = vehiculo.copyWith(kilometrajeActual: entry.kilometraje);
+      _db.vehiculos[vIdx] = vehiculo.copyWith(
+        kilometrajeActual: entry.kilometraje,
+      );
     }
     return created;
   }
@@ -314,14 +320,26 @@ class MockVehiculoRepository implements VehiculoRepository {
         .fold<double>(0, (sum, b) => sum + b.monto);
 
     final gastoTaller = _db.servicios
-        .where((s) => s.idVehiculo == idVehiculo && s.estado == EstadoServicio.completado)
+        .where(
+          (s) =>
+              s.idVehiculo == idVehiculo &&
+              s.estado == EstadoServicio.completado,
+        )
         .fold<double>(0, (sum, s) => sum + s.costoEstimado);
 
-    final kmsBitacora = _db.bitacoras.where((b) => b.idVehiculo == idVehiculo).map((b) => b.kilometraje);
-    final kmsServicio = _db.servicios.where((s) => s.idVehiculo == idVehiculo).map((s) => s.kilometraje);
+    final kmsBitacora = _db.bitacoras
+        .where((b) => b.idVehiculo == idVehiculo)
+        .map((b) => b.kilometraje);
+    final kmsServicio = _db.servicios
+        .where((s) => s.idVehiculo == idVehiculo)
+        .map((s) => s.kilometraje);
 
-    int? minBitacora = kmsBitacora.isEmpty ? null : kmsBitacora.reduce(math.min);
-    int? minServicio = kmsServicio.isEmpty ? null : kmsServicio.reduce(math.min);
+    int? minBitacora = kmsBitacora.isEmpty
+        ? null
+        : kmsBitacora.reduce(math.min);
+    int? minServicio = kmsServicio.isEmpty
+        ? null
+        : kmsServicio.reduce(math.min);
 
     int kmMin = 0;
     if (minBitacora != null && minServicio != null) {

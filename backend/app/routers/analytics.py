@@ -1,5 +1,7 @@
 """Analytics endpoints serving Pandas KPIs, Matplotlib PNG/Base64 charts, and MongoDB logs."""
 
+import tempfile
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -7,7 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user_payload
-from app.db.mongodb import get_analytics_collection
+from app.db.mongodb import (
+    get_analytics_collection,
+    sanitize_mongo_query,
+)
 from app.db.postgres import ShardSessionFactory, get_shard_session_factory
 from app.models.bitacora import BitacoraPersonal
 from app.models.vehiculo import Vehiculo
@@ -17,6 +22,7 @@ from app.services.analytics_service import (
     generate_chart_base64,
     generate_chart_png,
 )
+from app.services.data_io_service import CsvDataExporter, JsonDataExporter
 
 router = APIRouter(prefix="/analytics", tags=["Analítica y Gráficas"])
 
@@ -96,6 +102,33 @@ async def get_analytical_logs(
     query: dict[str, Any] = {"region_id": region_id}
     if tipo:
         query["tipo"] = tipo
+    query = sanitize_mongo_query(query)
 
     cursor = collection.find(query, {"_id": 0}).sort("fecha_registro", -1).limit(limit)
     return await cursor.to_list(length=limit)
+
+
+@router.post("/export/{file_format}")
+async def export_analytics_records(
+    file_format: str,
+    records: list[dict[str, Any]],
+) -> dict[str, str]:
+    """Exporta registros limpiados a JSON o CSV usando administración de contexto."""
+    destination = Path(tempfile.gettempdir()) / f"rodandoando_analytics.{file_format}"
+    exporter = JsonDataExporter() if file_format == "json" else CsvDataExporter()
+    if file_format not in {"json", "csv"}:
+        return {"detail": "Formato no soportado"}
+    produced = exporter.export(records, destination)
+    return {"path": str(produced), "format": file_format}
+
+
+@router.post("/import/{file_format}")
+async def import_analytics_records(
+    file_format: str,
+    path: str,
+) -> list[dict[str, Any]]:
+    """Importa y limpia registros JSON o CSV desde una ruta local."""
+    exporter = JsonDataExporter() if file_format == "json" else CsvDataExporter()
+    if file_format not in {"json", "csv"}:
+        return []
+    return exporter.import_records(Path(path))

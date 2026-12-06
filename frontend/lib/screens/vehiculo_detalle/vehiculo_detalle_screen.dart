@@ -201,18 +201,23 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
                 style: tt.displayLarge?.copyWith(fontSize: isWide ? 36 : 28),
               ),
             ),
-            if (isTaller && isWide && widget.controller != null)
+            if (isTaller && isWide && widget.controller != null && v.activo)
               ElevatedButton.icon(
                 onPressed: _abrirNuevaOrden,
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('Registrar servicio'),
               )
-            else if (!isTaller && isWide && widget.controller != null)
+            else if (!isTaller &&
+                isWide &&
+                widget.controller != null &&
+                v.activo)
               OutlinedButton.icon(
                 onPressed: () => _darDeBaja(v),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.error,
-                  side: BorderSide(color: AppColors.error.withValues(alpha: 0.6)),
+                  side: BorderSide(
+                    color: AppColors.error.withValues(alpha: 0.6),
+                  ),
                 ),
                 icon: const Icon(Icons.delete_outline, size: 18),
                 label: const Text('Dar de baja vehículo'),
@@ -226,7 +231,7 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
           '${v.placa != null ? '  ·  Placa: ${v.placa}' : ''}',
           style: tt.bodyMedium,
         ),
-        if (isTaller && !isWide && widget.controller != null) ...[
+        if (isTaller && !isWide && widget.controller != null && v.activo) ...[
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
@@ -236,7 +241,10 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
               label: const Text('Registrar servicio'),
             ),
           ),
-        ] else if (!isTaller && !isWide && widget.controller != null) ...[
+        ] else if (!isTaller &&
+            !isWide &&
+            widget.controller != null &&
+            v.activo) ...[
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
@@ -378,15 +386,17 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
             runSpacing: AppSpacing.sm,
             children: [
               Text('Bitácora personal', style: tt.headlineMedium),
-              if (widget.controller != null)
+              if (widget.controller != null && v.activo)
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final creado = await mostrarModalRegistrarMantenimientoConductor(
-                      context,
-                      controller: widget.controller!,
-                      vehiculoInicial: v,
-                      categoriaInicial: CategoriaBitacora.mantenimientoPropio,
-                    );
+                    final creado =
+                        await mostrarModalRegistrarMantenimientoConductor(
+                          context,
+                          controller: widget.controller!,
+                          vehiculoInicial: v,
+                          categoriaInicial:
+                              CategoriaBitacora.mantenimientoPropio,
+                        );
                     if (creado != null && mounted) {
                       await _cargar();
                     }

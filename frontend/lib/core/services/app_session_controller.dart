@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../config/api_config.dart';
@@ -14,6 +16,8 @@ import '../repositories/exceptions.dart';
 import '../repositories/servicio_repository.dart';
 import '../repositories/taller_repository.dart';
 import '../repositories/vehiculo_repository.dart';
+import '../../services/local_database_service.dart';
+import 'bitacora_sync_service.dart';
 import 'local_storage_service.dart';
 import 'notification_service.dart';
 
@@ -23,6 +27,8 @@ import 'notification_service.dart';
 class AppSessionController extends ChangeNotifier {
   final ApiClient? _apiClient;
   final LocalStorageService _storage;
+  final LocalDatabaseService _localDatabase;
+  final BitacoraSyncService _bitacoraSync;
   final NotificationDispatcher _notifications;
   final AuthRepository _authRepo;
   final VehiculoRepository _vehiculoRepo;
@@ -53,6 +59,7 @@ class AppSessionController extends ChangeNotifier {
   factory AppSessionController({
     ApiClient? apiClient,
     LocalStorageService? storage,
+    LocalDatabaseService? localDatabase,
     NotificationDispatcher? notificationDispatcher,
     AuthRepository? authRepo,
     VehiculoRepository? vehiculoRepo,
@@ -70,9 +77,11 @@ class AppSessionController extends ChangeNotifier {
       );
     }
     final client = apiClient ?? ApiClient();
+    final localDb = localDatabase ?? LocalDatabaseService();
     return AppSessionController._internal(
       client,
       storage ?? LocalStorageService(),
+      localDb,
       notificationDispatcher ?? FlutterLocalNotificationDispatcher(),
       authRepo ?? HttpAuthRepository(client),
       vehiculoRepo ?? HttpVehiculoRepository(client),
@@ -85,6 +94,7 @@ class AppSessionController extends ChangeNotifier {
   /// Constructor para pruebas automatizadas o modo demo local sin servidor.
   factory AppSessionController.mock({
     LocalStorageService? storage,
+    LocalDatabaseService? localDatabase,
     NotificationDispatcher? notificationDispatcher,
     AuthRepository? authRepo,
     VehiculoRepository? vehiculoRepo,
@@ -92,9 +102,11 @@ class AppSessionController extends ChangeNotifier {
     TallerRepository? tallerRepo,
     AnaliticaRepository? analiticaRepo,
   }) {
+    final localDb = localDatabase ?? LocalDatabaseService();
     return AppSessionController._internal(
       null,
       storage ?? LocalStorageService(),
+      localDb,
       notificationDispatcher ?? NoopNotificationDispatcher(),
       authRepo ?? MockAuthRepository(),
       vehiculoRepo ?? MockVehiculoRepository(),
@@ -107,19 +119,22 @@ class AppSessionController extends ChangeNotifier {
   AppSessionController._internal(
     this._apiClient,
     this._storage,
+    this._localDatabase,
     this._notifications,
     this._authRepo,
     this._vehiculoRepo,
     this._servicioRepo,
     this._tallerRepo,
     this._analiticaRepo,
-  );
+  ) : _bitacoraSync = BitacoraSyncService(_vehiculoRepo, _localDatabase);
 
   Usuario? get usuario => _usuario;
   RolUsuario get rol => _usuario?.rol ?? RolUsuario.conductor;
-  int get regionId => _taller?.regionId ?? _usuario?.regionId ?? RegionOperativa.zonaNorte;
+  int get regionId =>
+      _taller?.regionId ?? _usuario?.regionId ?? RegionOperativa.zonaNorte;
   Taller? get taller => _taller;
-  List<Taller> get talleresDisponibles => List.unmodifiable(_talleresDisponibles);
+  List<Taller> get talleresDisponibles =>
+      List.unmodifiable(_talleresDisponibles);
   List<Vehiculo> get vehiculos => List.unmodifiable(_vehiculos);
   Vehiculo? get vehiculoActivo {
     if (_vehiculos.isEmpty) return null;
@@ -128,7 +143,10 @@ class AppSessionController extends ChangeNotifier {
         if (v.idVehiculo == _vehiculoActivoId) return v;
       }
     }
-    return _vehiculos.first;
+    return _vehiculos.firstWhere(
+      (v) => v.activo,
+      orElse: () => _vehiculos.first,
+    );
   }
 
   void seleccionarVehiculo(int idVehiculo) {
@@ -207,6 +225,7 @@ class AppSessionController extends ChangeNotifier {
     _tutorialPendientePostAlta = false;
     notifyListeners();
   }
+
   String? get jwtToken => _apiClient?.token;
 
   double costoPorKm(int idVehiculo) => _costosPorKm[idVehiculo] ?? 0.0;
@@ -229,14 +248,58 @@ class AppSessionController extends ChangeNotifier {
       _apiClient?.setToken(snapshot.token);
       _usuario = snapshot.usuario;
       _taller = snapshot.taller;
-      _vehiculos = snapshot.vehiculos;
+      if (!kIsWeb && _apiClient != null) {
+        if (_usuario == null) {
+          final profileJson = await _localDatabase.loadProfile();
+          if (profileJson != null) {
+            try {
+              _usuario = Usuario.fromJson(
+                jsonDecode(profileJson) as Map<String, dynamic>,
+              );
+            } catch (_) {}
+          }
+        }
+        if (snapshot.vehiculos.isEmpty) {
+          final vehicleJson = await _localDatabase.loadVehicles();
+          if (vehicleJson.isNotEmpty) {
+            _vehiculos = vehicleJson
+                .map(
+                  (json) => Vehiculo.fromJson(
+                    jsonDecode(json) as Map<String, dynamic>,
+                  ),
+                )
+                .toList();
+          } else {
+            _vehiculos = snapshot.vehiculos;
+          }
+        } else {
+          _vehiculos = snapshot.vehiculos;
+        }
+        if (snapshot.talleres.isEmpty) {
+          final tallerJson = await _localDatabase.loadTalleres();
+          if (tallerJson.isNotEmpty) {
+            _talleresDisponibles = tallerJson
+                .map(
+                  (json) =>
+                      Taller.fromJson(jsonDecode(json) as Map<String, dynamic>),
+                )
+                .toList();
+          } else {
+            _talleresDisponibles = snapshot.talleres;
+          }
+        } else {
+          _talleresDisponibles = snapshot.talleres;
+        }
+      } else {
+        _vehiculos = snapshot.vehiculos;
+        _talleresDisponibles = snapshot.talleres;
+      }
       _servicios = snapshot.servicios;
       _bitacoras = snapshot.bitacoras;
-      _talleresDisponibles = snapshot.talleres;
       await _aplicarEstilosGuardados();
       _alertas = generarAlertasMantenimiento(
         rol: rol,
-        vehiculos: _vehiculos,
+        vehiculos: _vehiculos.where((v) => v.activo).toList(),
         bitacoras: _bitacoras,
         servicios: _servicios,
       );
@@ -250,6 +313,7 @@ class AppSessionController extends ChangeNotifier {
         await _cargarContextoRol();
         _modoOffline = false;
         _errorSincronizacion = null;
+        await sincronizarPendientes();
       } on UnauthorizedException {
         await cerrarSesion();
       } on ApiNetworkException catch (exc) {
@@ -280,6 +344,7 @@ class AppSessionController extends ChangeNotifier {
       );
       await _cargarContextoRol();
       _modoOffline = false;
+      await sincronizarPendientes();
     } finally {
       _cargando = false;
       notifyListeners();
@@ -316,6 +381,7 @@ class AppSessionController extends ChangeNotifier {
       );
       await _cargarContextoRol();
       _modoOffline = false;
+      await sincronizarPendientes();
       if (rol == RolUsuario.conductor) {
         _requiereAltaVehiculoInicial = _vehiculos.isEmpty;
         _tutorialPendientePostAlta = true;
@@ -331,6 +397,15 @@ class AppSessionController extends ChangeNotifier {
     }
   }
 
+  Future<int> sincronizarPendientes() async {
+    if (kIsWeb) {
+      await _sincronizarBitacorasWeb();
+      return 0;
+    }
+    if (_apiClient == null) return 0;
+    return _bitacoraSync.synchronize(_vehiculos);
+  }
+
   Future<void> recargarDatos() async {
     if (_usuario == null) return;
     _cargando = true;
@@ -338,6 +413,7 @@ class AppSessionController extends ChangeNotifier {
     try {
       await _cargarContextoRol();
       _modoOffline = false;
+      await sincronizarPendientes();
       _errorSincronizacion = null;
     } on UnauthorizedException {
       await cerrarSesion();
@@ -353,38 +429,123 @@ class AppSessionController extends ChangeNotifier {
   Future<void> _cargarContextoRol() async {
     final user = _usuario;
     if (user == null) return;
+    final vehiculosAnteriores = List<Vehiculo>.from(_vehiculos);
+    final serviciosAnteriores = List<Servicio>.from(_servicios);
+    final bitacorasAnteriores = List<BitacoraPersonal>.from(_bitacoras);
 
     if (user.rol == RolUsuario.taller) {
       _taller = await _tallerRepo.obtenerPorUsuario(user.idUsuario);
       final activeRegion = _taller?.regionId ?? user.regionId;
       _talleresDisponibles = await _tallerRepo.listar(regionId: activeRegion);
-      _vehiculos = await _vehiculoRepo.listarPorRegion(activeRegion);
-      _servicios = _taller != null
+      final vehiculosRemotos = await _vehiculoRepo.listarPorRegion(
+        activeRegion,
+      );
+      _vehiculos = _conservarBajasLocales(
+        vehiculosRemotos,
+        vehiculosAnteriores,
+        regionId: activeRegion,
+      );
+      final idsInactivos = _vehiculos
+          .where((v) => !v.activo)
+          .map((v) => v.idVehiculo)
+          .toSet();
+      final List<Servicio> serviciosRemotos = _taller != null
           ? await _servicioRepo.listarPorTaller(_taller!.idTaller)
-          : [];
+          : <Servicio>[];
+      _servicios = _conservarHistorialInactivo(
+        serviciosRemotos,
+        serviciosAnteriores,
+        idsInactivos,
+        (servicio) => servicio.idServicio,
+        (servicio) => servicio.idVehiculo,
+      );
       _bitacoras = []; // bitacora_personal es exclusiva de CONDUCTOR
-      _analiticaTaller = await _analiticaRepo.obtenerResumenDashboardTaller(activeRegion);
+      _analiticaTaller = await _analiticaRepo.obtenerResumenDashboardTaller(
+        activeRegion,
+      );
     } else {
       _taller = null;
       _analiticaTaller = null;
       _talleresDisponibles = await _tallerRepo.listar();
-      _vehiculos = await _vehiculoRepo.listarPorConductor(user.idUsuario);
-      _servicios = await _servicioRepo.listarPorConductor(user.idUsuario);
+      final vehiculosRemotos = await _vehiculoRepo.listarPorConductor(
+        user.idUsuario,
+      );
+      _vehiculos = _conservarBajasLocales(
+        vehiculosRemotos,
+        vehiculosAnteriores,
+        usuarioId: user.idUsuario,
+      );
+      final idsInactivos = _vehiculos
+          .where((v) => !v.activo)
+          .map((v) => v.idVehiculo)
+          .toSet();
+      final serviciosRemotos = await _servicioRepo.listarPorConductor(
+        user.idUsuario,
+      );
+      _servicios = _conservarHistorialInactivo(
+        serviciosRemotos,
+        serviciosAnteriores,
+        idsInactivos,
+        (servicio) => servicio.idServicio,
+        (servicio) => servicio.idVehiculo,
+      );
       final allBitacora = <BitacoraPersonal>[];
       for (final v in _vehiculos) {
-        allBitacora.addAll(await _vehiculoRepo.listarBitacoraPorVehiculo(v.idVehiculo));
+        allBitacora.addAll(
+          await _vehiculoRepo.listarBitacoraPorVehiculo(v.idVehiculo),
+        );
       }
-      _bitacoras = allBitacora;
+      _bitacoras = _conservarHistorialInactivo(
+        allBitacora,
+        bitacorasAnteriores,
+        idsInactivos,
+        (bitacora) => bitacora.idRegistro,
+        (bitacora) => bitacora.idVehiculo,
+      );
     }
 
     _costosPorKm.clear();
     for (final v in _vehiculos) {
-      _costosPorKm[v.idVehiculo] = await _vehiculoRepo.calcularCostoPorKm(v.idVehiculo);
+      _costosPorKm[v.idVehiculo] = await _vehiculoRepo.calcularCostoPorKm(
+        v.idVehiculo,
+      );
     }
 
     await _aplicarEstilosGuardados();
     await _actualizarAlertasYNotificar();
     await _persistirEstado();
+  }
+
+  List<Vehiculo> _conservarBajasLocales(
+    List<Vehiculo> vehiculosRemotos,
+    List<Vehiculo> vehiculosAnteriores, {
+    int? usuarioId,
+    int? regionId,
+  }) {
+    final idsRemotos = vehiculosRemotos.map((v) => v.idVehiculo).toSet();
+    final bajasLocales = vehiculosAnteriores.where((v) {
+      if (v.activo || idsRemotos.contains(v.idVehiculo)) return false;
+      if (usuarioId != null && v.idUsuario != usuarioId) return false;
+      if (regionId != null && v.regionId != regionId) return false;
+      return true;
+    });
+    return [...vehiculosRemotos, ...bajasLocales];
+  }
+
+  List<T> _conservarHistorialInactivo<T>(
+    List<T> remoto,
+    List<T> anterior,
+    Set<int> idsVehiculosInactivos,
+    int Function(T) idRegistro,
+    int Function(T) idVehiculo,
+  ) {
+    final idsRemotos = remoto.map(idRegistro).toSet();
+    final historialLocal = anterior.where(
+      (registro) =>
+          idsVehiculosInactivos.contains(idVehiculo(registro)) &&
+          !idsRemotos.contains(idRegistro(registro)),
+    );
+    return [...remoto, ...historialLocal];
   }
 
   Future<void> _aplicarEstilosGuardados() async {
@@ -411,7 +572,7 @@ class AppSessionController extends ChangeNotifier {
     }
     _alertas = generarAlertasMantenimiento(
       rol: rol,
-      vehiculos: _vehiculos,
+      vehiculos: _vehiculos.where((v) => v.activo).toList(),
       bitacoras: _bitacoras,
       servicios: _servicios,
     );
@@ -430,6 +591,35 @@ class AppSessionController extends ChangeNotifier {
     }
   }
 
+  Future<void> _sincronizarBitacorasWeb() async {
+    final pending = await _storage.loadPendingBitacoras();
+    for (final payload in pending) {
+      if (payload['synced'] == 1) continue;
+      final row = <String, dynamic>{'id': 0, 'json': jsonEncode(payload)};
+      final validationError = _bitacoraSync.validatePending(row, _vehiculos);
+      if (validationError != null) {
+        payload['last_error'] = validationError;
+        payload['attempt_count'] =
+            (payload['attempt_count'] as num? ?? 0).toInt() + 1;
+        continue;
+      }
+
+      try {
+        final entry = BitacoraPersonal.fromJson(payload);
+        await _vehiculoRepo.registrarBitacora(entry);
+        await _storage.removePendingBitacora(payload);
+      } on DomainValidationException catch (error) {
+        payload['last_error'] = error.message;
+        payload['attempt_count'] =
+            (payload['attempt_count'] as num? ?? 0).toInt() + 1;
+      } catch (error) {
+        payload['last_error'] = error.toString();
+        payload['attempt_count'] =
+            (payload['attempt_count'] as num? ?? 0).toInt() + 1;
+      }
+    }
+  }
+
   Future<void> _persistirEstado() async {
     await _storage.saveSession(
       token: _apiClient?.token,
@@ -441,6 +631,19 @@ class AppSessionController extends ChangeNotifier {
       servicios: _servicios,
       bitacoras: _bitacoras,
       talleres: _talleresDisponibles,
+    );
+    if (kIsWeb || _apiClient == null) return;
+
+    if (_usuario != null) {
+      await _localDatabase.saveProfile(jsonEncode(_usuario!.toJson()));
+    }
+    await _localDatabase.cacheVehicles(
+      _vehiculos.map((vehicle) => jsonEncode(vehicle.toJson())).toList(),
+    );
+    await _localDatabase.cacheTalleres(
+      _talleresDisponibles
+          .map((taller) => jsonEncode(taller.toJson()))
+          .toList(),
     );
   }
 
@@ -470,19 +673,68 @@ class AppSessionController extends ChangeNotifier {
     String? notas,
   }) async {
     final vehiculo = vehiculoPorId(idVehiculo);
+    if (vehiculo != null && !vehiculo.activo) {
+      throw const DomainValidationException(
+        'No puedes registrar gastos ni mantenimiento para un vehículo dado de baja.',
+      );
+    }
     final region = vehiculo?.regionId ?? regionId;
-    final creada = await _vehiculoRepo.registrarBitacora(
-      BitacoraPersonal(
-        idRegistro: 0,
-        idVehiculo: idVehiculo,
-        fecha: fecha,
-        kilometraje: kilometraje,
-        categoria: categoria,
-        monto: monto,
-        notas: notas,
-        regionId: region,
-      ),
+    final pendingEntry = BitacoraPersonal(
+      idRegistro: 0,
+      idVehiculo: idVehiculo,
+      fecha: fecha,
+      kilometraje: kilometraje,
+      categoria: categoria,
+      monto: monto,
+      notas: notas,
+      regionId: region,
     );
+    late final BitacoraPersonal creada;
+    try {
+      creada = await _vehiculoRepo.registrarBitacora(pendingEntry);
+    } on ApiNetworkException catch (error) {
+      final payload = pendingEntry.toJson();
+      if (kIsWeb) {
+        await _storage.queuePendingBitacora(payload);
+      } else if (_apiClient != null) {
+        final localId = await _localDatabase.queueBitacora(
+          jsonEncode(payload),
+          regionId: region,
+        );
+        if (localId > 0) {
+          await _localDatabase.markBitacoraFailed(localId, error.message);
+        }
+      }
+      rethrow;
+    } on DomainValidationException catch (error) {
+      final payload = pendingEntry.toJson();
+      if (kIsWeb) {
+        await _storage.queuePendingBitacora(payload);
+      } else if (_apiClient != null) {
+        final localId = await _localDatabase.queueBitacora(
+          jsonEncode(payload),
+          regionId: region,
+        );
+        if (localId > 0) {
+          await _localDatabase.markBitacoraFailed(localId, error.message);
+        }
+      }
+      rethrow;
+    } catch (error) {
+      final payload = pendingEntry.toJson();
+      if (kIsWeb) {
+        await _storage.queuePendingBitacora(payload);
+      } else if (_apiClient != null) {
+        final localId = await _localDatabase.queueBitacora(
+          jsonEncode(payload),
+          regionId: region,
+        );
+        if (localId > 0) {
+          await _localDatabase.markBitacoraFailed(localId, error.toString());
+        }
+      }
+      rethrow;
+    }
     await _cargarContextoRol();
     notifyListeners();
     return creada;
@@ -498,6 +750,11 @@ class AppSessionController extends ChangeNotifier {
     final t = _taller;
     if (t == null) {
       throw StateError('No hay un taller activo en la sesión actual.');
+    }
+    if (vehiculoPorId(idVehiculo)?.activo == false) {
+      throw const DomainValidationException(
+        'No puedes registrar mantenimiento para un vehículo dado de baja.',
+      );
     }
     final creado = await _servicioRepo.registrarServicioTaller(
       idVehiculo: idVehiculo,
@@ -611,10 +868,16 @@ class AppSessionController extends ChangeNotifier {
   /// Realiza baja lógica de un vehículo (`activo = false`) sin borrar su historial.
   Future<void> darDeBajaVehiculo(int idVehiculo) async {
     await _vehiculoRepo.darDeBajaVehiculo(idVehiculo);
-    if (_vehiculoActivoId == idVehiculo) {
-      _vehiculoActivoId = null;
-    }
-    await _cargarContextoRol();
+    _vehiculos = _vehiculos
+        .map(
+          (vehicle) => vehicle.idVehiculo == idVehiculo
+              ? vehicle.copyWith(activo: false)
+              : vehicle,
+        )
+        .toList();
+    _vehiculoActivoId = idVehiculo;
+    await _actualizarAlertasYNotificar();
+    await _persistirEstado();
     notifyListeners();
   }
 
@@ -642,6 +905,9 @@ class AppSessionController extends ChangeNotifier {
     _tutorialPendientePostAlta = false;
     _mostrarTutorialGuiado = false;
     await _storage.clearSession();
+    if (!kIsWeb && _apiClient != null) {
+      await _localDatabase.clearCache();
+    }
     notifyListeners();
   }
 }

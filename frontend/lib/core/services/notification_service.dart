@@ -195,7 +195,7 @@ class FlutterLocalNotificationDispatcher implements NotificationDispatcher {
         ),
       );
 
-      await _plugin.initialize(settings: settings);
+      await _plugin.initialize(settings);
 
       if (defaultTargetPlatform == TargetPlatform.android) {
         await _plugin
@@ -237,12 +237,7 @@ class FlutterLocalNotificationDispatcher implements NotificationDispatcher {
         windows: WindowsNotificationDetails(),
       );
 
-      await _plugin.show(
-        id: id,
-        title: titulo,
-        body: cuerpo,
-        notificationDetails: details,
-      );
+      await _plugin.show(id, titulo, cuerpo, details);
     } catch (_) {
       // Fallo silencioso ante permisos rechazados o entorno sin plugin nativo.
     }

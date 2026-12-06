@@ -18,12 +18,12 @@ async def list_vehiculos(
     user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
     open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
 ) -> list[VehiculoResponse]:
-    """List active vehicles belonging to the conductor or active regional shard for TALLER."""
+    """List vehicles, including deactivated ones, within the user's authorized scope."""
     user_id = int(user_payload["sub"])
     region_id = int(user_payload.get("region_id", 1))
     role = user_payload.get("rol")
     async with open_session(region_id, True) as session:
-        stmt = select(Vehiculo).where(Vehiculo.activo.is_(True))
+        stmt = select(Vehiculo)
         if role == "TALLER":
             stmt = stmt.where(Vehiculo.region_id == region_id)
         else:
@@ -99,7 +99,7 @@ async def _soft_delete_vehiculo(
         vehiculo = await session.scalar(
             select(Vehiculo).where(
                 Vehiculo.id_vehiculo == id_vehiculo,
-                Vehiculo.activo.is_(True),
+                Vehiculo.region_id == user_region,
             )
         )
         if vehiculo is None:
@@ -112,9 +112,10 @@ async def _soft_delete_vehiculo(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="No tienes permiso para dar de baja este vehículo.",
             )
-        vehiculo.activo = False
-        await session.commit()
-        await session.refresh(vehiculo)
+        if vehiculo.activo:
+            vehiculo.activo = False
+            await session.commit()
+            await session.refresh(vehiculo)
         return VehiculoResponse.model_validate(vehiculo)
 
 

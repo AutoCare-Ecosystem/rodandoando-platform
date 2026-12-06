@@ -27,6 +27,7 @@ from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.core.config import get_settings
+from app.core.nosql_sanitizer import sanitize_mongo_payload
 from app.core.security import hash_password
 from app.db.mongodb import close_mongo_client, get_analytics_collection
 from app.models import BitacoraPersonal, ServicioTaller, Taller, Usuario, Vehiculo
@@ -548,7 +549,8 @@ async def run_seeder(
         if all_mongo_docs:
             collection = get_analytics_collection()
             for i in range(0, len(all_mongo_docs), 2000):
-                await collection.insert_many(all_mongo_docs[i : i + 2000])
+                batch = sanitize_mongo_payload(all_mongo_docs[i : i + 2000])
+                await collection.insert_many(batch)
     finally:
         await engine_norte.dispose()
         await engine_sur.dispose()

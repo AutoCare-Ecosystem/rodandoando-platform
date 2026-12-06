@@ -44,6 +44,7 @@ class LocalStorageService {
   static const _keyTalleres = 'ra_talleres_json';
   static const _keyThemeDark = 'ra_theme_dark';
   static const _keyVehiculoEstilos = 'ra_vehiculo_estilos_json';
+  static const _keyPendingBitacoras = 'ra_pending_bitacoras_json';
 
   Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
 
@@ -202,6 +203,41 @@ class LocalStorageService {
     }
   }
 
+  Future<void> queuePendingBitacora(Map<String, dynamic> payload) async {
+    final prefs = await _prefs();
+    final raw = prefs.getString(_keyPendingBitacoras);
+    final decoded = raw == null ? <dynamic>[] : jsonDecode(raw);
+    final queue = decoded is List ? List<dynamic>.from(decoded) : <dynamic>[];
+    final record = Map<String, dynamic>.from(payload);
+    record['pending_sync'] = 1;
+    record['synced'] = 0;
+    record['attempt_count'] = 0;
+    record['updated_at'] = DateTime.now().toUtc().toIso8601String();
+    queue.add(record);
+    await prefs.setString(_keyPendingBitacoras, jsonEncode(queue));
+  }
+
+  Future<List<Map<String, dynamic>>> loadPendingBitacoras() async {
+    final prefs = await _prefs();
+    final raw = prefs.getString(_keyPendingBitacoras);
+    if (raw == null || raw.trim().isEmpty) return const [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    return decoded
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<void> removePendingBitacora(Map<String, dynamic> payload) async {
+    final prefs = await _prefs();
+    final queue = await loadPendingBitacoras();
+    queue.removeWhere(
+      (item) => jsonEncode(item) == jsonEncode(payload),
+    );
+    await prefs.setString(_keyPendingBitacoras, jsonEncode(queue));
+  }
+
   Future<void> clearSession() async {
     try {
       final prefs = await _prefs();
@@ -213,6 +249,7 @@ class LocalStorageService {
         prefs.remove(_keyServicios),
         prefs.remove(_keyBitacoras),
         prefs.remove(_keyTalleres),
+        prefs.remove(_keyPendingBitacoras),
       ]);
     } catch (_) {
       // No bloquear cierre de sesión ante fallos de almacenamiento local.

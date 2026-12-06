@@ -126,29 +126,41 @@ class _GarajeScreenState extends State<GarajeScreen> {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: lista.map((item) {
-                    final label = (item.apodo != null && item.apodo!.isNotEmpty)
+                    final nombre =
+                        (item.apodo != null && item.apodo!.isNotEmpty)
                         ? '${item.apodo} (${item.marca})'
                         : '${item.marca} ${item.modelo}';
                     return ChoiceChip(
-                      label: Text(label),
+                      label: Text(
+                        item.activo ? nombre : '$nombre · Dado de baja',
+                      ),
                       selected: vehiculo.idVehiculo == item.idVehiculo,
-                      onSelected: (_) => ctrl?.seleccionarVehiculo(item.idVehiculo),
+                      onSelected: (_) =>
+                          ctrl?.seleccionarVehiculo(item.idVehiculo),
                     );
                   }).toList(),
                 ),
               ],
               const SizedBox(height: AppSpacing.xl),
 
-              if (isDesktop)
+              if (!vehiculo.activo)
+                _buildVehiculoCard(context, vehiculo, programacion)
+              else if (isDesktop)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       flex: 2,
-                      child: _buildVehiculoCard(context, vehiculo, programacion),
+                      child: _buildVehiculoCard(
+                        context,
+                        vehiculo,
+                        programacion,
+                      ),
                     ),
                     const SizedBox(width: AppSpacing.xl),
-                    Expanded(child: _buildDiagnosticoCard(context, programacion)),
+                    Expanded(
+                      child: _buildDiagnosticoCard(context, programacion),
+                    ),
                   ],
                 )
               else ...[
@@ -157,23 +169,27 @@ class _GarajeScreenState extends State<GarajeScreen> {
                 _buildDiagnosticoCard(context, programacion),
               ],
 
-              const SizedBox(height: AppSpacing.xl),
-              _buildIndicadores(isMobile, vehiculo, programacion, gastoMes),
-              const SizedBox(height: AppSpacing.xl),
-
-              if (isDesktop)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 2, child: _buildProximoPaso(context, programacion)),
-                    const SizedBox(width: AppSpacing.xl),
-                    Expanded(child: _buildHechoParaDurar(context)),
-                  ],
-                )
-              else ...[
-                _buildProximoPaso(context, programacion),
-                const SizedBox(height: AppSpacing.lg),
-                _buildHechoParaDurar(context),
+              if (vehiculo.activo) ...[
+                const SizedBox(height: AppSpacing.xl),
+                _buildIndicadores(isMobile, vehiculo, programacion, gastoMes),
+                const SizedBox(height: AppSpacing.xl),
+                if (isDesktop)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: _buildProximoPaso(context, programacion),
+                      ),
+                      const SizedBox(width: AppSpacing.xl),
+                      Expanded(child: _buildHechoParaDurar(context)),
+                    ],
+                  )
+                else ...[
+                  _buildProximoPaso(context, programacion),
+                  const SizedBox(height: AppSpacing.lg),
+                  _buildHechoParaDurar(context),
+                ],
               ],
 
               const SizedBox(height: AppSpacing.xl),
@@ -215,7 +231,9 @@ class _GarajeScreenState extends State<GarajeScreen> {
                           height: 48,
                           decoration: BoxDecoration(
                             color: AppColors.rojoMazda.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.radiusControl,
+                            ),
                           ),
                           child: const Icon(
                             Icons.directions_car_outlined,
@@ -228,7 +246,10 @@ class _GarajeScreenState extends State<GarajeScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Tu garaje está vacío', style: tt.headlineMedium),
+                              Text(
+                                'Tu garaje está vacío',
+                                style: tt.headlineMedium,
+                              ),
                               const SizedBox(height: AppSpacing.xs),
                               Text(
                                 'Registra un vehículo para recibir alertas de mantenimiento cada 10,000 km o 6 meses.',
@@ -284,13 +305,21 @@ class _GarajeScreenState extends State<GarajeScreen> {
       children: [
         Text(
           'EL PLACER DE TENER TODO BAJO CONTROL',
-          style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
+          style: tt.labelSmall?.copyWith(
+            color: AppColors.rojoMazda,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Expanded(
-              child: Text('Tu garaje.', style: tt.displayLarge?.copyWith(fontSize: showButton ? 40 : 32)),
+              child: Text(
+                'Tu garaje.',
+                style: tt.displayLarge?.copyWith(
+                  fontSize: showButton ? 40 : 32,
+                ),
+              ),
             ),
             if (showButton)
               OutlinedButton.icon(
@@ -317,7 +346,10 @@ class _GarajeScreenState extends State<GarajeScreen> {
           ),
         ],
         const SizedBox(height: AppSpacing.sm),
-        Text('Cada kilómetro cuenta. Cada detalle, también.', style: tt.bodyMedium),
+        Text(
+          'Cada kilómetro cuenta. Cada detalle, también.',
+          style: tt.bodyMedium,
+        ),
       ],
     );
   }
@@ -328,15 +360,17 @@ class _GarajeScreenState extends State<GarajeScreen> {
     Vehiculo v,
     ProximoMantenimiento prog,
   ) {
-    final etiquetaSuperior = (v.apodo != null && v.apodo!.isNotEmpty)
+    final etiquetaSuperior = !v.activo
+        ? 'VEHÍCULO DADO DE BAJA'
+        : (v.apodo != null && v.apodo!.isNotEmpty)
         ? '${v.apodo!.toUpperCase()}  ·  MI VEHÍCULO'
         : 'MI VEHÍCULO PRINCIPAL';
     final salud = prog.saludEstimadaPorcentaje;
     final estadoTexto = prog.estaVencido
         ? '●  Mantenimiento requerido'
         : prog.esProximo
-            ? '●  Servicio próximo'
-            : '●  En excelente estado';
+        ? '●  Servicio próximo'
+        : '●  En excelente estado';
 
     return GestureDetector(
       onTap: () => _abrirDetalleVehiculo(context, v),
@@ -361,20 +395,32 @@ class _GarajeScreenState extends State<GarajeScreen> {
                         etiquetaSuperior,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.nieblaSutil, letterSpacing: 1.0),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.nieblaSutil,
+                          letterSpacing: 1.0,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       Text(
                         v.marca,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.niebla),
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.niebla,
+                        ),
                       ),
                       Text(
                         '${v.modelo}   /   ${v.anio}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, color: AppColors.nieblaSutil),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppColors.nieblaSutil,
+                        ),
                       ),
                     ],
                   ),
@@ -383,14 +429,17 @@ class _GarajeScreenState extends State<GarajeScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (widget.controller != null)
+                    if (widget.controller != null && v.activo)
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
                             tooltip: 'Personalizar carrocería y color',
                             padding: const EdgeInsets.all(6),
-                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
                             visualDensity: VisualDensity.compact,
                             onPressed: () => mostrarModalPersonalizarVehiculo(
                               context,
@@ -406,7 +455,10 @@ class _GarajeScreenState extends State<GarajeScreen> {
                           IconButton(
                             tooltip: 'Dar de baja vehículo',
                             padding: const EdgeInsets.all(6),
-                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
                             visualDensity: VisualDensity.compact,
                             onPressed: () => confirmarYDarDeBajaVehiculo(
                               context,
@@ -424,13 +476,25 @@ class _GarajeScreenState extends State<GarajeScreen> {
                     if (v.placa != null) ...[
                       const SizedBox(height: AppSpacing.xs),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.xs,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.asfalto,
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.radiusControl,
+                          ),
                           border: Border.all(color: AppColors.borde),
                         ),
-                        child: Text(v.placa!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.niebla)),
+                        child: Text(
+                          v.placa!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.niebla,
+                          ),
+                        ),
                       ),
                     ],
                   ],
@@ -444,34 +508,69 @@ class _GarajeScreenState extends State<GarajeScreen> {
               bodyColor: v.colorEfectivo,
               height: 155,
             ),
-            const SizedBox(height: AppSpacing.xl),
-
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.end,
-              alignment: WrapAlignment.spaceBetween,
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.sm,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text('$salud%', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, color: AppColors.niebla)),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Salud del vehículo', style: TextStyle(fontSize: 13, color: AppColors.nieblaSutil)),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(estadoTexto, style: const TextStyle(fontSize: 12, color: AppColors.nieblaSutil)),
-                        ],
-                      ),
-                    ),
-                  ],
+            if (!v.activo) ...[
+              const SizedBox(height: AppSpacing.xl),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => _abrirDetalleVehiculo(context, v),
+                  child: const Text('Ver detalle'),
                 ),
-                const Text('Ver diagnóstico →', style: TextStyle(fontSize: 12, color: AppColors.nieblaSutil)),
-              ],
-            ),
+              ),
+            ] else ...[
+              const SizedBox(height: AppSpacing.xl),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                alignment: WrapAlignment.spaceBetween,
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '$salud%',
+                        style: const TextStyle(
+                          fontSize: 40,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.niebla,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Salud del vehículo',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.nieblaSutil,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              estadoTexto,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.nieblaSutil,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Ver diagnóstico →',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.nieblaSutil,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -516,7 +615,9 @@ class _GarajeScreenState extends State<GarajeScreen> {
     double gastoMes,
   ) {
     final diasTexto = prog.diasRestantes <= 0
-        ? (prog.diasRestantes == 0 ? 'Hoy' : 'Vencido (${prog.diasRestantes.abs()} d)')
+        ? (prog.diasRestantes == 0
+              ? 'Hoy'
+              : 'Vencido (${prog.diasRestantes.abs()} d)')
         : 'En ${prog.diasRestantes} días';
     final items = [
       (
@@ -579,7 +680,9 @@ class _GarajeScreenState extends State<GarajeScreen> {
         final item = items[i];
         return Expanded(
           child: Padding(
-            padding: EdgeInsets.only(right: i < items.length - 1 ? AppSpacing.lg : 0),
+            padding: EdgeInsets.only(
+              right: i < items.length - 1 ? AppSpacing.lg : 0,
+            ),
             child: IndicadorCard(
               etiqueta: item.$1,
               valor: item.$2,
@@ -618,14 +721,21 @@ class _GarajeScreenState extends State<GarajeScreen> {
               Expanded(child: Text('El próximo paso', style: tt.titleMedium)),
               const SizedBox(width: AppSpacing.sm),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.rojoMazda,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
                 ),
                 child: Text(
                   prog.etiquetaEstado,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.niebla),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.niebla,
+                  ),
                 ),
               ),
             ],
@@ -633,7 +743,10 @@ class _GarajeScreenState extends State<GarajeScreen> {
           const SizedBox(height: AppSpacing.md),
           Text(
             'CICLO PREVENTIVO (10,000 KM O 6 MESES)',
-            style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
+            style: tt.labelSmall?.copyWith(
+              color: AppColors.rojoMazda,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text.rich(
@@ -648,7 +761,8 @@ class _GarajeScreenState extends State<GarajeScreen> {
                   ),
                 ),
                 TextSpan(
-                  text: '  ·  $kmLabel  ·  ${AppFormatters.formatFechaCorta(prog.fechaObjetivo)}',
+                  text:
+                      '  ·  $kmLabel  ·  ${AppFormatters.formatFechaCorta(prog.fechaObjetivo)}',
                   style: tt.titleMedium?.copyWith(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -673,7 +787,10 @@ class _GarajeScreenState extends State<GarajeScreen> {
         children: [
           Text('HECHO PARA DURAR', style: tt.labelSmall),
           const SizedBox(height: AppSpacing.md),
-          Text('Lo extraordinario está\nen los detalles.', style: tt.headlineMedium),
+          Text(
+            'Lo extraordinario está\nen los detalles.',
+            style: tt.headlineMedium,
+          ),
           const SizedBox(height: AppSpacing.md),
           Text('Tu pasión. Nuestro cuidado.', style: tt.bodySmall),
         ],
