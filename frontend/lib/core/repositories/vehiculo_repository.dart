@@ -81,6 +81,10 @@ class HttpVehiculoRepository implements VehiculoRepository {
     if (vehiculo.colorHex != null && vehiculo.colorHex!.trim().isNotEmpty) {
       body['color_hex'] = vehiculo.colorHex!.trim();
     }
+    final ownerEmail = vehiculo.propietarioEmail?.trim().toLowerCase();
+    if (ownerEmail != null && ownerEmail.isNotEmpty) {
+      body['propietario_email'] = ownerEmail;
+    }
     final data = await _api.postJson('/vehiculos', body: body);
     return Vehiculo.fromJson(data as Map<String, dynamic>);
   }
@@ -229,12 +233,45 @@ class MockVehiculoRepository implements VehiculoRepository {
       );
     }
 
+    final ownerEmail = vehiculo.propietarioEmail?.trim().toLowerCase();
+    var targetUserId = vehiculo.idUsuario;
+    var targetOwnerName = vehiculo.propietarioNombre;
+    var targetOwnerEmail = ownerEmail;
+
+    if (ownerEmail != null && ownerEmail.isNotEmpty) {
+      final matchedUsers = _db.usuarios.where(
+        (u) =>
+            u.email.toLowerCase() == ownerEmail &&
+            u.regionId == vehiculo.regionId,
+      );
+      if (matchedUsers.isEmpty) {
+        throw const DomainValidationException(
+          'No se encontró un cliente registrado con ese correo en esta región.',
+        );
+      }
+      final owner = matchedUsers.first;
+      targetUserId = owner.idUsuario;
+      targetOwnerName = owner.nombre;
+      targetOwnerEmail = owner.email;
+    } else {
+      final matchedById = _db.usuarios.where(
+        (u) => u.idUsuario == targetUserId,
+      );
+      if (matchedById.isNotEmpty) {
+        targetOwnerName ??= matchedById.first.nombre;
+        targetOwnerEmail ??= matchedById.first.email;
+      }
+    }
+
     final nextId = _db.vehiculos.isEmpty
         ? 1
         : _db.vehiculos.map((v) => v.idVehiculo).reduce(math.max) + 1;
     final created = vehiculo.copyWith(
       id: nextId.toString(),
       idVehiculo: nextId,
+      idUsuario: targetUserId,
+      propietarioNombre: targetOwnerName,
+      propietarioEmail: targetOwnerEmail,
     );
     _db.vehiculos.add(created);
     return created;

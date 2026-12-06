@@ -255,7 +255,12 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
   Widget _buildResumen(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final vehLabel = _servicio.vehiculoResumen ?? 'Vehículo #${_servicio.idVehiculo}';
+    final vehLabel =
+        _servicio.vehiculoResumen ??
+        (_vehiculo != null
+            ? '${_vehiculo!.marca} ${_vehiculo!.modelo} · ${_vehiculo!.anio}'
+            : 'Vehículo #${_servicio.idVehiculo}');
+    final vehVin = _servicio.vehiculoVin ?? _vehiculo?.vin;
 
     return TorqueCard(
       child: Column(
@@ -269,9 +274,9 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
             '${_servicio.fecha}   /   ${AppFormatters.formatKm(_servicio.kilometraje)} km   /   $vehLabel',
             style: tt.bodyMedium,
           ),
-          if (_servicio.vehiculoVin != null) ...[
+          if (vehVin != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text('VIN: ${_servicio.vehiculoVin}', style: tt.bodySmall),
+            Text('VIN: $vehVin', style: tt.bodySmall),
           ],
           const SizedBox(height: AppSpacing.lg),
           Wrap(
@@ -403,21 +408,34 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
 
   Widget _buildPropietarioCard(BuildContext context) {
     final tt = Theme.of(context).textTheme;
+    final ownerName =
+        _servicio.propietarioNombre ??
+        _vehiculo?.propietarioNombre ??
+        (_vehiculo != null
+            ? 'Conductor #${_vehiculo!.idUsuario}'
+            : 'Conductor registrado');
+    final ownerEmail = _servicio.propietarioEmail ?? _vehiculo?.propietarioEmail;
+    final vehLabel =
+        _servicio.vehiculoResumen ??
+        (_vehiculo != null
+            ? '${_vehiculo!.marca} ${_vehiculo!.modelo} · ${_vehiculo!.anio}'
+            : 'Vehículo #${_servicio.idVehiculo}');
+
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('CLIENTE / VEHÍCULO', style: tt.labelSmall),
           const SizedBox(height: AppSpacing.md),
-          Text(_servicio.propietarioNombre ?? 'Conductor registrado', style: tt.headlineMedium),
-          if (_servicio.propietarioEmail != null) ...[
+          Text(ownerName, style: tt.headlineMedium),
+          if (ownerEmail != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text(_servicio.propietarioEmail!, style: tt.bodySmall),
+            Text(ownerEmail, style: tt.bodySmall),
           ],
           const SizedBox(height: AppSpacing.md),
           const Divider(),
           const SizedBox(height: AppSpacing.md),
-          Text(_servicio.vehiculoResumen ?? 'Vehículo #${_servicio.idVehiculo}', style: tt.titleSmall),
+          Text(vehLabel, style: tt.titleSmall),
           if (_vehiculo != null)
             Text(
               'Odómetro actual del vehículo: ${AppFormatters.formatKm(_vehiculo!.kilometrajeActual)} km',
@@ -455,16 +473,26 @@ class _DetalleServicioScreenState extends State<DetalleServicioScreen> {
 
   Widget _buildTallerCard(BuildContext context) {
     final tt = Theme.of(context).textTheme;
+    final talleres = widget.controller?.talleresDisponibles ?? const [];
+    final tallerMatch = talleres
+        .where((t) => t.idTaller == _servicio.idTaller)
+        .toList();
+    final tallerNombre = _servicio.taller.startsWith('Taller #') && tallerMatch.isNotEmpty
+        ? tallerMatch.first.nombre
+        : _servicio.taller;
+    final tallerDireccion = _servicio.tallerDireccion ??
+        (tallerMatch.isNotEmpty ? tallerMatch.first.direccion : null);
+
     return TorqueCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('TALLER ASIGNADO', style: tt.labelSmall),
           const SizedBox(height: AppSpacing.md),
-          Text(_servicio.taller, style: tt.headlineMedium),
+          Text(tallerNombre, style: tt.headlineMedium),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            _servicio.tallerDireccion ?? 'Dirección no disponible',
+            tallerDireccion ?? 'Dirección no disponible',
             style: tt.bodySmall,
           ),
         ],

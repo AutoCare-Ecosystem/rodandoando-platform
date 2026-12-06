@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.schemas import ensure_safe_text
 
@@ -19,6 +19,7 @@ class VehiculoCreate(BaseModel):
     color_hex: str | None = Field(default=None, max_length=12)
     kilometraje_actual: int = Field(default=0, ge=0)
     region_id: Literal[1, 2]
+    propietario_email: EmailStr | None = None
 
     @field_validator("vin", "marca", "modelo")
     @classmethod
@@ -63,3 +64,5 @@ class VehiculoResponse(BaseModel):
     kilometraje_actual: int
     region_id: int
     activo: bool = True
+    propietario_nombre: str | None = None
+    propietario_email: str | None = None

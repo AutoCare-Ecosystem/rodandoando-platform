@@ -15,6 +15,7 @@ from app.core.security import get_current_user_payload, require_role
 from app.db.postgres import ShardSessionFactory, get_shard_session_factory
 from app.models.servicio import ServicioTaller
 from app.models.taller import Taller
+from app.models.usuario import Usuario
 from app.models.vehiculo import Vehiculo
 from app.schemas.taller import (
     CertificadoFirmaResponse,
@@ -37,6 +38,49 @@ def _compute_service_hash(
 ) -> str:
     payload = f"{id_vehiculo}|{id_taller}|{costo_total}|{diagnostico or ''}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+async def _serialize_servicios(
+    session: Any,
+    servicios: list[ServicioTaller],
+) -> list[ServicioResponse]:
+    """Enrich service orders with workshop, vehicle, and owner metadata."""
+    if not servicios:
+        return []
+    taller_ids = {s.id_taller for s in servicios}
+    vehiculo_ids = {s.id_vehiculo for s in servicios}
+
+    talleres = {
+        t.id_taller: t
+        for t in (
+            await session.scalars(select(Taller).where(Taller.id_taller.in_(taller_ids)))
+        ).all()
+    }
+    veh_rows = (
+        await session.execute(
+            select(Vehiculo, Usuario)
+            .join(Usuario, Vehiculo.id_usuario == Usuario.id_usuario)
+            .where(Vehiculo.id_vehiculo.in_(vehiculo_ids))
+        )
+    ).all()
+    vehiculos_map = {v.id_vehiculo: (v, u) for v, u in veh_rows}
+
+    responses: list[ServicioResponse] = []
+    for s in servicios:
+        res = ServicioResponse.model_validate(s)
+        taller = talleres.get(s.id_taller)
+        if taller is not None:
+            res.taller_nombre = taller.nombre
+            res.taller_direccion = taller.direccion
+        veh_pair = vehiculos_map.get(s.id_vehiculo)
+        if veh_pair is not None:
+            veh, owner = veh_pair
+            res.vehiculo_resumen = f"{veh.marca} {veh.modelo} · {veh.anio}"
+            res.vehiculo_vin = veh.vin
+            res.propietario_nombre = owner.nombre
+            res.propietario_email = owner.email
+        responses.append(res)
+    return responses
 
 
 @router.get("", response_model=list[TallerResponse])
@@ -76,8 +120,8 @@ async def list_servicios(
             user_talleres = select(Taller.id_taller).where(Taller.id_usuario == user_id)
             stmt = stmt.where(ServicioTaller.id_taller.in_(user_talleres))
 
-        rows = (await session.scalars(stmt.order_by(ServicioTaller.fecha.desc()))).all()
-        return [ServicioResponse.model_validate(s) for s in rows]
+        rows = list((await session.scalars(stmt.order_by(ServicioTaller.fecha.desc()))).all())
+        return await _serialize_servicios(session, rows)
 
 
 @router.post(
@@ -119,7 +163,7 @@ async def create_servicio_taller(
         session.add(servicio)
         await session.commit()
         await session.refresh(servicio)
-        return ServicioResponse.model_validate(servicio)
+        return (await _serialize_servicios(session, [servicio]))[0]
 
 
 @router.patch(
@@ -145,7 +189,7 @@ async def start_servicio_taller(
         servicio.estatus = "EN_PROCESO"
         await session.commit()
         await session.refresh(servicio)
-        return ServicioResponse.model_validate(servicio)
+        return (await _serialize_servicios(session, [servicio]))[0]
 
 
 @router.patch(
@@ -181,7 +225,7 @@ async def close_servicio_taller(
         )
         await session.commit()
         await session.refresh(servicio)
-        return ServicioResponse.model_validate(servicio)
+        return (await _serialize_servicios(session, [servicio]))[0]
 
 @router.get("/crypto/llave-publica", response_model=dict[str, str])
 async def obtener_llave_publica() -> dict[str, str]:

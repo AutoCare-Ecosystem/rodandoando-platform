@@ -732,6 +732,7 @@ class _RegistrarVehiculoTallerFormState
   final _anioCtrl = TextEditingController();
   final _kmCtrl = TextEditingController();
   final _vinCtrl = TextEditingController();
+  final _ownerEmailCtrl = TextEditingController();
 
   TipoCarroceria _carroceria = TipoCarroceria.sedan;
   bool _carroceriaManual = false;
@@ -766,6 +767,7 @@ class _RegistrarVehiculoTallerFormState
     _anioCtrl.dispose();
     _kmCtrl.dispose();
     _vinCtrl.dispose();
+    _ownerEmailCtrl.dispose();
     super.dispose();
   }
 
@@ -785,6 +787,8 @@ class _RegistrarVehiculoTallerFormState
               .substring(0, 17)
           : vinInput;
 
+      final ownerEmail = _ownerEmailCtrl.text.trim().toLowerCase();
+
       final creado = await widget.controller.registrarVehiculo(
         Vehiculo(
           id: '0',
@@ -797,6 +801,7 @@ class _RegistrarVehiculoTallerFormState
           colorHex: _colorHex,
           kilometrajeActual: km,
           regionId: widget.controller.regionId,
+          propietarioEmail: ownerEmail.isEmpty ? null : ownerEmail,
         ),
       );
       if (mounted) {
@@ -917,6 +922,20 @@ class _RegistrarVehiculoTallerFormState
               final trimmed = (v ?? '').trim();
               if (trimmed.isNotEmpty && trimmed.length != 17) {
                 return 'Debe tener exactamente 17 caracteres';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TorqueTextField(
+            label: 'Correo del cliente (opcional)',
+            hint: 'cliente@correo.com — vincula el auto al conductor',
+            controller: _ownerEmailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            validator: (v) {
+              final trimmed = (v ?? '').trim();
+              if (trimmed.isNotEmpty && !trimmed.contains('@')) {
+                return 'Ingresa un correo válido';
               }
               return null;
             },

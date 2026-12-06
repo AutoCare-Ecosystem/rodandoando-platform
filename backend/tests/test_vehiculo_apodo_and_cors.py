@@ -219,3 +219,95 @@ async def test_taller_can_register_vehicle_and_list_newest_first(client: AsyncCl
     list_res = await client.get("/vehiculos?limit=50", headers=headers)
     assert list_res.status_code == 200
     assert list_res.json()[0]["id_vehiculo"] == created["id_vehiculo"]
+
+
+@pytest.mark.asyncio
+async def test_taller_links_vehicle_to_conductor_and_enriches_service(
+    client: AsyncClient,
+) -> None:
+    """Verify TALLER can assign a registered vehicle to a conductor by email and enrich orders."""
+    await client.post(
+        "/auth/register",
+        json={
+            "nombre": "Ailton Cliente",
+            "email": "ailton.cliente@rodandoando.mx",
+            "password": "Password2026!",
+            "rol": "CONDUCTOR",
+            "region_id": 1,
+        },
+    )
+    await client.post(
+        "/auth/register",
+        json={
+            "nombre": "Taller Vinculador",
+            "email": "taller.vincula@rodandoando.mx",
+            "password": "Password2026!",
+            "rol": "TALLER",
+            "region_id": 1,
+            "taller_nombre": "Taller Mecanico Pro",
+            "taller_direccion": "Av. Universidad 500",
+        },
+    )
+    taller_login = await client.post(
+        "/auth/login",
+        json={
+            "email": "taller.vincula@rodandoando.mx",
+            "password": "Password2026!",
+            "region_id": 1,
+        },
+    )
+    taller_headers = {"Authorization": f"Bearer {taller_login.json()['access_token']}"}
+
+    create_res = await client.post(
+        "/vehiculos",
+        json={
+            "vin": "2HGCM82633A004399",
+            "marca": "Chevrolet",
+            "modelo": "Spark",
+            "anio": 2020,
+            "kilometraje_actual": 50000,
+            "region_id": 1,
+            "propietario_email": "ailton.cliente@rodandoando.mx",
+        },
+        headers=taller_headers,
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["propietario_nombre"] == "Ailton Cliente"
+    assert created["propietario_email"] == "ailton.cliente@rodandoando.mx"
+
+    driver_login = await client.post(
+        "/auth/login",
+        json={
+            "email": "ailton.cliente@rodandoando.mx",
+            "password": "Password2026!",
+            "region_id": 1,
+        },
+    )
+    driver_headers = {"Authorization": f"Bearer {driver_login.json()['access_token']}"}
+    driver_vehicles = await client.get("/vehiculos", headers=driver_headers)
+    assert driver_vehicles.status_code == 200
+    assert len(driver_vehicles.json()) == 1
+    assert driver_vehicles.json()[0]["vin"] == "2HGCM82633A004399"
+
+    talleres_list = (await client.get("/talleres?region_id=1", headers=taller_headers)).json()
+    id_taller = talleres_list[0]["id_taller"]
+    srv_res = await client.post(
+        "/talleres/servicios",
+        json={
+            "id_vehiculo": created["id_vehiculo"],
+            "id_taller": id_taller,
+            "kilometraje": 50000,
+            "tipo_servicio": "Cambio de aceite y filtro",
+            "costo_total": "15000.00",
+            "diagnostico_tecnico": "Revisión inicial",
+            "region_id": 1,
+        },
+        headers=taller_headers,
+    )
+    assert srv_res.status_code == 201
+    srv = srv_res.json()
+    assert srv["propietario_nombre"] == "Ailton Cliente"
+    assert srv["propietario_email"] == "ailton.cliente@rodandoando.mx"
+    assert srv["vehiculo_resumen"] == "Chevrolet Spark · 2020"
+    assert srv["taller_nombre"] == "Taller Mecanico Pro"

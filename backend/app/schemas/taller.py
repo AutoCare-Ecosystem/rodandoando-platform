@@ -74,6 +74,12 @@ class ServicioResponse(BaseModel):
     estatus: EstatusServicio
     hash_integridad: str
     region_id: int
+    taller_nombre: str | None = None
+    taller_direccion: str | None = None
+    vehiculo_resumen: str | None = None
+    vehiculo_vin: str | None = None
+    propietario_nombre: str | None = None
+    propietario_email: str | None = None
 
 class CertificadoFirmaResponse(BaseModel):
     """Signed digital certificate for a workshop service order."""

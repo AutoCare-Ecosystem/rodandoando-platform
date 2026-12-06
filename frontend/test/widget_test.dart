@@ -373,10 +373,13 @@ void main() {
       await tester.enterText(dialogFields.at(1), 'Spark');
       await tester.enterText(dialogFields.at(2), '2020');
       await tester.enterText(dialogFields.at(3), '18500');
+      await tester.enterText(dialogFields.at(5), 'alex@rodando.com');
       await tester.tap(find.text('Guardar vehículo'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Chevrolet Spark (2020)'), findsWidgets);
+      expect(ctrl.vehiculos.first.propietarioEmail, 'alex@rodando.com');
+      expect(ctrl.vehiculos.first.propietarioNombre, 'Alex Morgan');
     },
   );
 }
@@ -393,10 +396,7 @@ class _IsolatedWorkshopVehicleRepo extends MockVehiculoRepository {
 
   @override
   Future<Vehiculo> registrarVehiculo(Vehiculo vehiculo) async {
-    final created = vehiculo.copyWith(
-      id: '${_localVehicles.length + 1}',
-      idVehiculo: 900 + _localVehicles.length + 1,
-    );
+    final created = await super.registrarVehiculo(vehiculo);
     _localVehicles.add(created);
     return created;
   }
