@@ -174,3 +174,48 @@ async def test_cors_allows_flutter_web_localhost_and_tailscale_origins(
         )
         assert preflight.status_code == 200
         assert preflight.headers.get("access-control-allow-origin") == origin
+
+
+@pytest.mark.asyncio
+async def test_taller_can_register_vehicle_and_list_newest_first(client: AsyncClient) -> None:
+    """Verify TALLER can register a client vehicle when none exist and list it newest-first."""
+    await client.post(
+        "/auth/register",
+        json={
+            "nombre": "Taller Registro",
+            "email": "taller.registro@rodandoando.mx",
+            "password": "Password2026!",
+            "rol": "TALLER",
+            "region_id": 1,
+            "taller_nombre": "Taller Nuevo",
+            "taller_direccion": "Av. Norte 200",
+        },
+    )
+    login_res = await client.post(
+        "/auth/login",
+        json={
+            "email": "taller.registro@rodandoando.mx",
+            "password": "Password2026!",
+            "region_id": 1,
+        },
+    )
+    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    create_res = await client.post(
+        "/vehiculos",
+        json={
+            "vin": "1HGCM82633A004352",
+            "marca": "Chevrolet",
+            "modelo": "Spark",
+            "anio": 2018,
+            "kilometraje_actual": 42000,
+            "region_id": 1,
+        },
+        headers=headers,
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+
+    list_res = await client.get("/vehiculos?limit=50", headers=headers)
+    assert list_res.status_code == 200
+    assert list_res.json()[0]["id_vehiculo"] == created["id_vehiculo"]

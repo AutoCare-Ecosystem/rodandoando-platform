@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
 from app.core.security import get_current_user_payload, require_role
@@ -17,15 +17,20 @@ router = APIRouter(prefix="/vehiculos", tags=["Vehículos"])
 async def list_vehiculos(
     user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
     open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> list[VehiculoResponse]:
     """List active vehicles within the user's authorized scope."""
     user_id = int(user_payload["sub"])
     region_id = int(user_payload.get("region_id", 1))
     role = user_payload.get("rol")
     async with open_session(region_id, True) as session:
-        stmt = select(Vehiculo).where(Vehiculo.activo.is_(True))
+        stmt = (
+            select(Vehiculo)
+            .where(Vehiculo.activo.is_(True))
+            .order_by(Vehiculo.id_vehiculo.desc())
+        )
         if role == "TALLER":
-            stmt = stmt.where(Vehiculo.region_id == region_id)
+            stmt = stmt.where(Vehiculo.region_id == region_id).limit(limit)
         else:
             stmt = stmt.where(Vehiculo.id_usuario == user_id)
         result = await session.scalars(stmt)

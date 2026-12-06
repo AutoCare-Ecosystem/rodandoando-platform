@@ -476,9 +476,23 @@ class AppSessionController extends ChangeNotifier {
     }
 
     _costosPorKm.clear();
-    for (final v in _vehiculos) {
-      _costosPorKm[v.idVehiculo] = await _vehiculoRepo.calcularCostoPorKm(
-        v.idVehiculo,
+    if (user.rol != RolUsuario.taller || _apiClient == null) {
+      await Future.wait(
+        _vehiculos.map((v) async {
+          _costosPorKm[v.idVehiculo] = await _vehiculoRepo.calcularCostoPorKm(
+            v.idVehiculo,
+          );
+        }),
+      );
+    } else if (_servicios.isNotEmpty) {
+      final serviceVehicleIds = _servicios
+          .map((s) => s.idVehiculo)
+          .toSet()
+          .take(15);
+      await Future.wait(
+        serviceVehicleIds.map((id) async {
+          _costosPorKm[id] = await _vehiculoRepo.calcularCostoPorKm(id);
+        }),
       );
     }
 

@@ -40,91 +40,165 @@ class _VehiculosZonaScreenState extends State<VehiculosZonaScreen> {
     }).toList();
   }
 
+  Future<void> _registrarVehiculo() async {
+    final creado = await mostrarModalRegistrarVehiculoTaller(
+      context,
+      controller: widget.controller,
+    );
+    if (creado != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${creado.marca} ${creado.modelo} (${creado.anio}) registrado.',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
-    final lista = _filtrados;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isMobile = constraints.maxWidth < AppTheme.mobileBreakpoint;
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final lista = _filtrados;
+        final sinVehiculosEnZona = widget.controller.vehiculos
+            .where((vehiculo) => vehiculo.activo)
+            .isEmpty;
 
-        return SingleChildScrollView(
-          padding: EdgeInsets.all(isMobile ? AppSpacing.lg : AppSpacing.xxl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'CLIENTES / VEHÍCULOS',
-                style: tt.labelSmall?.copyWith(
-                  color: AppColors.rojoMazda,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Vehículos registrados.',
-                style: tt.displayLarge?.copyWith(fontSize: isMobile ? 30 : 38),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Consulta expedientes técnicos y registra órdenes de servicio para tus clientes.',
-                style: tt.bodyMedium,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              TextField(
-                onChanged: (v) => setState(() => _query = v),
-                decoration: const InputDecoration(
-                  hintText: 'Buscar por marca, modelo, VIN o propietario...',
-                  prefixIcon: Icon(Icons.search),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              if (lista.isEmpty)
-                TorqueCard(
-                  child: Text(
-                    'No se encontraron vehículos que coincidan con tu búsqueda.',
-                    style: tt.bodyMedium,
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isMobile = constraints.maxWidth < AppTheme.mobileBreakpoint;
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.all(isMobile ? AppSpacing.lg : AppSpacing.xxl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'CLIENTES / VEHÍCULOS',
+                    style: tt.labelSmall?.copyWith(
+                      color: AppColors.rojoMazda,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                )
-              else
-                ...lista.map(
-                  (v) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                    child: _VehiculoZonaCard(
-                      vehiculo: v,
-                      costoPorKm: widget.controller.costoPorKm(v.idVehiculo),
-                      onVerDetalle: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => VehiculoDetalleScreen(
-                            vehiculo: v,
-                            rol: RolUsuario.taller,
-                            controller: widget.controller,
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Vehículos registrados.',
+                          style: tt.displayLarge?.copyWith(
+                            fontSize: isMobile ? 30 : 38,
                           ),
                         ),
                       ),
-                      onNuevaOrden: () async {
-                        final creada =
-                            await mostrarModalRegistrarServicioTaller(
-                              context,
-                              controller: widget.controller,
-                              vehiculoInicial: v,
-                            );
-                        if (creada != null && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Orden #${creada.idServicio} registrada.',
-                              ),
-                            ),
-                          );
-                        }
-                      },
+                      IconButton(
+                        tooltip: 'Actualizar lista',
+                        onPressed: widget.controller.cargando
+                            ? null
+                            : () => widget.controller.recargarDatos(),
+                        icon: const Icon(Icons.refresh),
+                      ),
+                      if (!isMobile) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        ElevatedButton.icon(
+                          onPressed: _registrarVehiculo,
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Registrar vehículo'),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Consulta expedientes técnicos y registra órdenes de servicio para tus clientes.',
+                    style: tt.bodyMedium,
+                  ),
+                  if (isMobile) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _registrarVehiculo,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Registrar vehículo'),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
+                  TextField(
+                    onChanged: (v) => setState(() => _query = v),
+                    decoration: const InputDecoration(
+                      hintText: 'Buscar por marca, modelo, VIN o propietario...',
+                      prefixIcon: Icon(Icons.search),
                     ),
                   ),
-                ),
-            ],
-          ),
+                  const SizedBox(height: AppSpacing.xl),
+                  if (lista.isEmpty)
+                    TorqueCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sinVehiculosEnZona && _query.trim().isEmpty
+                                ? 'No hay vehículos activos registrados en esta sucursal.'
+                                : 'No se encontraron vehículos que coincidan con tu búsqueda.',
+                            style: tt.bodyMedium,
+                          ),
+                          if (sinVehiculosEnZona && _query.trim().isEmpty) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            ElevatedButton.icon(
+                              onPressed: _registrarVehiculo,
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Registrar vehículo'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    )
+                  else
+                    ...lista.map(
+                      (v) => Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                        child: _VehiculoZonaCard(
+                          vehiculo: v,
+                          costoPorKm: widget.controller.costoPorKm(v.idVehiculo),
+                          onVerDetalle: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => VehiculoDetalleScreen(
+                                vehiculo: v,
+                                rol: RolUsuario.taller,
+                                controller: widget.controller,
+                              ),
+                            ),
+                          ),
+                          onNuevaOrden: () async {
+                            final creada =
+                                await mostrarModalRegistrarServicioTaller(
+                                  context,
+                                  controller: widget.controller,
+                                  vehiculoInicial: v,
+                                );
+                            if (creada != null && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Orden #${creada.idServicio} registrada.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
