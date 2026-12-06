@@ -89,7 +89,20 @@ class _TalleresCercanosSectionState extends State<TalleresCercanosSection> {
       talleres: widget.talleres,
       ubicacion: resultado?.coordenadas,
       regionFiltro: _regionFiltro,
+      limiteTodasPorRegion: 5,
+      limiteRegionUnica: 10,
     );
+    final countNorte = talleresOrdenados
+        .where((e) => e.taller.regionId == RegionOperativa.zonaNorte)
+        .length;
+    final countSur = talleresOrdenados
+        .where((e) => e.taller.regionId == RegionOperativa.zonaSur)
+        .length;
+    final resumenFiltro = switch (_regionFiltro) {
+      null => 'Mostrando ${talleresOrdenados.length} más cercanos ($countNorte Norte · $countSur Sur)',
+      RegionOperativa.zonaNorte => 'Mostrando $countNorte talleres en Zona Norte',
+      _ => 'Mostrando $countSur talleres en Zona Sur',
+    };
 
     return TorqueCard(
       padding: EdgeInsets.all(
@@ -172,6 +185,10 @@ class _TalleresCercanosSectionState extends State<TalleresCercanosSection> {
               ),
             ],
           ),
+          if (talleresOrdenados.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(resumenFiltro, style: tt.bodySmall),
+          ],
           const SizedBox(height: AppSpacing.lg),
 
           if (talleresOrdenados.isEmpty)

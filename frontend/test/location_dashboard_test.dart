@@ -5,6 +5,7 @@ import 'package:rodandoando_platform/core/models/usuario.dart';
 import 'package:rodandoando_platform/core/repositories/taller_repository.dart';
 import 'package:rodandoando_platform/core/services/location_service.dart';
 import 'package:rodandoando_platform/core/theme/app_theme.dart';
+import 'package:rodandoando_platform/core/utils/formatters.dart';
 import 'package:rodandoando_platform/screens/garaje/garaje_screen.dart';
 import 'package:rodandoando_platform/widgets/conductor/talleres_cercanos_section.dart';
 
@@ -301,5 +302,46 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  test('Filtro de talleres devuelve 5 Norte + 5 Sur en Todas y 10 en Norte/Sur', () {
+    final talleres = MockDatabase.instance.talleres;
+    const gpsCentro = GeoCoordinates(latitude: 21.8818, longitude: -102.2916);
+
+    final todas = ordenarTalleresPorCercania(
+      talleres: talleres,
+      ubicacion: gpsCentro,
+      regionFiltro: null,
+      limiteTodasPorRegion: 5,
+      limiteRegionUnica: 10,
+    );
+    expect(todas.length, 10);
+    expect(todas.where((e) => e.taller.regionId == RegionOperativa.zonaNorte).length, 5);
+    expect(todas.where((e) => e.taller.regionId == RegionOperativa.zonaSur).length, 5);
+
+    final norte = ordenarTalleresPorCercania(
+      talleres: talleres,
+      ubicacion: gpsCentro,
+      regionFiltro: RegionOperativa.zonaNorte,
+      limiteTodasPorRegion: 5,
+      limiteRegionUnica: 10,
+    );
+    expect(norte.length, 10);
+    expect(norte.every((e) => e.taller.regionId == RegionOperativa.zonaNorte), isTrue);
+
+    final sur = ordenarTalleresPorCercania(
+      talleres: talleres,
+      ubicacion: gpsCentro,
+      regionFiltro: RegionOperativa.zonaSur,
+      limiteTodasPorRegion: 5,
+      limiteRegionUnica: 10,
+    );
+    expect(sur.length, 10);
+    expect(sur.every((e) => e.taller.regionId == RegionOperativa.zonaSur), isTrue);
+
+    expect(
+      AppFormatters.formatFechaLargaConDia(DateTime(2026, 12, 5, 19, 30)),
+      'Sábado, 5 de diciembre de 2026',
+    );
   });
 }

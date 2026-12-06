@@ -36,8 +36,10 @@ class RegistroScreen extends StatefulWidget {
   State<RegistroScreen> createState() => _RegistroScreenState();
 }
 
-class _RegistroScreenState extends State<RegistroScreen> {
+class _RegistroScreenState extends State<RegistroScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
+  late final AnimationController _entryCtrl;
 
   final _nombreCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
@@ -61,7 +63,17 @@ class _RegistroScreenState extends State<RegistroScreen> {
   String? _errorMsg;
 
   @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 750),
+    )..forward();
+  }
+
+  @override
   void dispose() {
+    _entryCtrl.dispose();
     _nombreCtrl.dispose();
     _emailCtrl.dispose();
     _passCtrl.dispose();
@@ -199,25 +211,34 @@ class _RegistroScreenState extends State<RegistroScreen> {
     return Container(
       color: cs.surface,
       height: double.infinity,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xxxl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const BrandLogo(fontSize: 24),
-              const SizedBox(height: AppSpacing.xl),
-              Text(
-                'Tu garaje digital,\nsiempre contigo.',
-                style: tt.displayLarge?.copyWith(fontSize: 36, height: 1.25),
+      child: FadeTransition(
+        opacity: CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutCubic),
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.03),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutQuart)),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.xxxl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const BrandLogo(fontSize: 24),
+                  const SizedBox(height: AppSpacing.xl),
+                  Text(
+                    'Tu garaje digital,\nsiempre contigo.',
+                    style: tt.displayLarge?.copyWith(fontSize: 36, height: 1.25),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  Text(
+                    'Registra tus vehículos, controla tus mantenimientos y lleva el historial completo en un solo lugar.',
+                    style: tt.bodyLarge?.copyWith(color: tt.bodyMedium?.color),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.xl),
-              Text(
-                'Registra tus vehículos, controla tus mantenimientos y lleva el historial completo en un solo lugar.',
-                style: tt.bodyLarge?.copyWith(color: tt.bodyMedium?.color),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -397,17 +418,28 @@ class _RegistroScreenState extends State<RegistroScreen> {
       ),
     );
 
+    final animatedForm = FadeTransition(
+      opacity: CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutCubic),
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOutQuart)),
+        child: formContent,
+      ),
+    );
+
     if (useCard) {
       return TorqueCard(
         padding: EdgeInsets.all(isCompact ? AppSpacing.lg : AppSpacing.xl),
-        child: formContent,
+        child: animatedForm,
       );
     }
 
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: formContent,
+        child: animatedForm,
       ),
     );
   }

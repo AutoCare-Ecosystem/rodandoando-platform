@@ -13,6 +13,11 @@ abstract class VehiculoRepository {
   Future<List<Vehiculo>> listarPorRegion(int regionId);
   Future<Vehiculo?> obtenerPorId(int idVehiculo);
   Future<Vehiculo> registrarVehiculo(Vehiculo vehiculo);
+  Future<Vehiculo?> actualizarApariencia({
+    required int idVehiculo,
+    String? carroceria,
+    String? colorHex,
+  });
   Future<void> darDeBajaVehiculo(int idVehiculo);
   Future<List<BitacoraPersonal>> listarBitacoraPorVehiculo(int idVehiculo);
   Future<BitacoraPersonal> registrarBitacora(BitacoraPersonal entry);
@@ -70,8 +75,38 @@ class HttpVehiculoRepository implements VehiculoRepository {
     if (apodoLimpio != null && apodoLimpio.isNotEmpty) {
       body['apodo'] = apodoLimpio;
     }
+    if (vehiculo.carroceria != null && vehiculo.carroceria!.trim().isNotEmpty) {
+      body['carroceria'] = vehiculo.carroceria!.trim();
+    }
+    if (vehiculo.colorHex != null && vehiculo.colorHex!.trim().isNotEmpty) {
+      body['color_hex'] = vehiculo.colorHex!.trim();
+    }
     final data = await _api.postJson('/vehiculos', body: body);
     return Vehiculo.fromJson(data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<Vehiculo?> actualizarApariencia({
+    required int idVehiculo,
+    String? carroceria,
+    String? colorHex,
+  }) async {
+    try {
+      final data = await _api.patchJson(
+        '/vehiculos/$idVehiculo/apariencia',
+        body: {
+          'carroceria': carroceria,
+          'color_hex': colorHex,
+        },
+      );
+      if (data is Map<String, dynamic>) {
+        return Vehiculo.fromJson(data);
+      }
+      return null;
+    } on DomainValidationException {
+      // Compatibilidad con servidores remotos que aún no exponen `/apariencia` o están sin red.
+      return null;
+    }
   }
 
   @override
@@ -195,6 +230,24 @@ class MockVehiculoRepository implements VehiculoRepository {
     final created = vehiculo.copyWith(id: nextId.toString(), idVehiculo: nextId);
     _db.vehiculos.add(created);
     return created;
+  }
+
+  @override
+  Future<Vehiculo?> actualizarApariencia({
+    required int idVehiculo,
+    String? carroceria,
+    String? colorHex,
+  }) async {
+    final idx = _db.vehiculos.indexWhere(
+      (v) => v.idVehiculo == idVehiculo && v.activo,
+    );
+    if (idx == -1) return null;
+    final updated = _db.vehiculos[idx].copyWith(
+      carroceria: carroceria,
+      colorHex: colorHex,
+    );
+    _db.vehiculos[idx] = updated;
+    return updated;
   }
 
   @override

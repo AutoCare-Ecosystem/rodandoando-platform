@@ -24,6 +24,8 @@ class Vehiculo(Base):
     modelo: Mapped[str] = mapped_column(String(60), nullable=False)
     anio: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     apodo: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    carroceria: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    color_hex: Mapped[str | None] = mapped_column(String(12), nullable=True)
     kilometraje_actual: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     region_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     activo: Mapped[bool] = mapped_column(

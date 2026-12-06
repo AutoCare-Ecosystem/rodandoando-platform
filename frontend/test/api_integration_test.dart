@@ -339,6 +339,7 @@ void main() {
     await tester.enterText(vFields.at(3), 'Cometa');
     await tester.enterText(vFields.at(4), '1500');
 
+    await tester.ensureVisible(find.text('Siguiente paso →'));
     await tester.tap(find.text('Siguiente paso →'));
     await tester.pumpAndSettle();
     expect(find.text('Cuéntanos su historia.'), findsOneWidget);
@@ -352,6 +353,7 @@ void main() {
     final histFields = find.byType(TextFormField);
     await tester.enterText(histFields.at(1), '1600');
 
+    await tester.ensureVisible(find.text('Siguiente paso →'));
     await tester.ensureVisible(find.text('Siguiente paso →'));
     await tester.tap(find.text('Siguiente paso →'));
     await tester.pumpAndSettle();

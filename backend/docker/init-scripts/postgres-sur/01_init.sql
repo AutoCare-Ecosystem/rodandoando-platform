@@ -30,6 +30,8 @@ CREATE TABLE vehiculo (
     modelo              VARCHAR(60)  NOT NULL,
     anio                SMALLINT     NOT NULL CHECK (anio >= 1950 AND anio <= 2030),
     apodo               VARCHAR(80),
+    carroceria          VARCHAR(30),
+    color_hex           VARCHAR(12),
     kilometraje_actual  INTEGER      NOT NULL DEFAULT 0 CHECK (kilometraje_actual >= 0),
     region_id           INTEGER      NOT NULL,
     activo              BOOLEAN      NOT NULL DEFAULT TRUE

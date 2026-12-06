@@ -13,6 +13,7 @@ import '../../widgets/common/health_bar.dart';
 import '../../widgets/common/indicador_card.dart';
 import '../../widgets/common/servicio_card.dart';
 import '../../widgets/common/torque_card.dart';
+import '../../widgets/common/vehicle_silhouette.dart';
 import '../../widgets/conductor/baja_vehiculo_dialog.dart';
 import '../../widgets/conductor/registrar_mantenimiento_modal.dart';
 import '../../widgets/taller/orden_servicio_modals.dart';
@@ -144,6 +145,12 @@ class _VehiculoDetalleScreenState extends State<VehiculoDetalleScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeader(context, v, !isMobile),
+                const SizedBox(height: AppSpacing.lg),
+                VehicleSilhouette(
+                  carroceria: v.tipoCarroceriaEfectiva,
+                  bodyColor: v.colorEfectivo,
+                  height: isMobile ? 128 : 145,
+                ),
                 const SizedBox(height: AppSpacing.xl),
                 _buildIndicadores(v, isMobile),
                 const SizedBox(height: AppSpacing.xl),

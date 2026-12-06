@@ -43,6 +43,7 @@ class LocalStorageService {
   static const _keyBitacoras = 'ra_bitacoras_json';
   static const _keyTalleres = 'ra_talleres_json';
   static const _keyThemeDark = 'ra_theme_dark';
+  static const _keyVehiculoEstilos = 'ra_vehiculo_estilos_json';
 
   Future<SharedPreferences> _prefs() => SharedPreferences.getInstance();
 
@@ -159,6 +160,46 @@ class LocalStorageService {
         .whereType<Map<String, dynamic>>()
         .map(fromJson)
         .toList();
+  }
+
+  Future<void> saveVehicleStyle({
+    required String vin,
+    String? carroceria,
+    String? colorHex,
+  }) async {
+    try {
+      final prefs = await _prefs();
+      final map = await loadVehicleStyles();
+      map[vin.toUpperCase()] = {
+        'carroceria': carroceria,
+        'color_hex': colorHex,
+      };
+      await prefs.setString(_keyVehiculoEstilos, jsonEncode(map));
+    } catch (_) {
+      // No bloquear si el almacenamiento falla.
+    }
+  }
+
+  Future<Map<String, Map<String, String?>>> loadVehicleStyles() async {
+    try {
+      final prefs = await _prefs();
+      final raw = prefs.getString(_keyVehiculoEstilos);
+      if (raw == null || raw.trim().isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      final result = <String, Map<String, String?>>{};
+      decoded.forEach((key, value) {
+        if (value is Map) {
+          result[key.toString().toUpperCase()] = {
+            'carroceria': value['carroceria']?.toString(),
+            'color_hex': value['color_hex']?.toString(),
+          };
+        }
+      });
+      return result;
+    } catch (_) {
+      return {};
+    }
   }
 
   Future<void> clearSession() async {

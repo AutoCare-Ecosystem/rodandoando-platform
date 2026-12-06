@@ -20,8 +20,8 @@ class HealthBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: target),
-        duration: const Duration(milliseconds: 650),
-        curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 1050),
+        curve: Curves.easeOutQuart,
         builder: (context, progress, _) {
           final pctShown = (progress * 100).round();
           return Column(

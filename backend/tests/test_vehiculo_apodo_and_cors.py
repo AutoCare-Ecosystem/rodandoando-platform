@@ -107,6 +107,58 @@ async def test_vehiculo_persists_apodo_and_lists_by_taller(client: AsyncClient) 
 
 
 @pytest.mark.asyncio
+async def test_vehiculo_carroceria_y_color_hex(client: AsyncClient) -> None:
+    """Verify carroceria and color_hex persist on creation and PATCH /apariencia."""
+    await client.post(
+        "/auth/register",
+        json={
+            "nombre": "Conductor Estilo",
+            "email": "estilo@rodandoando.mx",
+            "password": "Password2026!",
+            "rol": "CONDUCTOR",
+            "region_id": 1,
+        },
+    )
+    login = await client.post(
+        "/auth/login",
+        json={
+            "email": "estilo@rodandoando.mx",
+            "password": "Password2026!",
+            "region_id": 1,
+        },
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    create_res = await client.post(
+        "/vehiculos",
+        json={
+            "vin": "1HGCM82633A888999",
+            "marca": "Chevrolet",
+            "modelo": "Spark",
+            "anio": 2010,
+            "carroceria": "hatchback",
+            "color_hex": "#2563EB",
+            "kilometraje_actual": 95000,
+            "region_id": 1,
+        },
+        headers=headers,
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["carroceria"] == "hatchback"
+    assert created["color_hex"] == "#2563EB"
+
+    patch_res = await client.patch(
+        f"/vehiculos/{created['id_vehiculo']}/apariencia",
+        json={"carroceria": "coupe", "color_hex": "#D62E00"},
+        headers=headers,
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["carroceria"] == "coupe"
+    assert patch_res.json()["color_hex"] == "#D62E00"
+
+
+@pytest.mark.asyncio
 async def test_cors_allows_flutter_web_localhost_and_tailscale_origins(
     client: AsyncClient,
 ) -> None:

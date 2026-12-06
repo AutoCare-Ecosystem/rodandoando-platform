@@ -16,6 +16,7 @@ import '../../core/utils/maintenance_scheduler.dart';
 import '../../widgets/common/health_bar.dart';
 import '../../widgets/common/indicador_card.dart';
 import '../../widgets/common/torque_card.dart';
+import '../../widgets/common/vehicle_silhouette.dart';
 import '../../widgets/conductor/baja_vehiculo_dialog.dart';
 import '../../widgets/conductor/talleres_cercanos_section.dart';
 import '../vehiculo_detalle/vehiculo_detalle_screen.dart';
@@ -350,6 +351,7 @@ class _GarajeScreenState extends State<GarajeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Column(
@@ -357,53 +359,90 @@ class _GarajeScreenState extends State<GarajeScreen> {
                     children: [
                       Text(
                         etiquetaSuperior,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.nieblaSutil, letterSpacing: 1.0),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      Text(v.marca, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.niebla)),
-                      Text('${v.modelo}   /   ${v.anio}', style: const TextStyle(fontSize: 14, color: AppColors.nieblaSutil)),
+                      Text(
+                        v.marca,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.niebla),
+                      ),
+                      Text(
+                        '${v.modelo}   /   ${v.anio}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14, color: AppColors.nieblaSutil),
+                      ),
                     ],
                   ),
                 ),
-                if (v.placa != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: AppColors.asfalto,
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
-                      border: Border.all(color: AppColors.borde),
-                    ),
-                    child: Text(v.placa!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.niebla)),
-                  ),
-                if (widget.controller != null)
-                  IconButton(
-                    tooltip: 'Dar de baja vehículo',
-                    onPressed: () => confirmarYDarDeBajaVehiculo(
-                      context,
-                      controller: widget.controller!,
-                      vehiculo: v,
-                    ),
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      size: 20,
-                      color: AppColors.nieblaSutil,
-                    ),
-                  ),
+                const SizedBox(width: AppSpacing.sm),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (widget.controller != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Personalizar carrocería y color',
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => mostrarModalPersonalizarVehiculo(
+                              context,
+                              controller: widget.controller!,
+                              vehiculo: v,
+                            ),
+                            icon: const Icon(
+                              Icons.palette_outlined,
+                              size: 19,
+                              color: AppColors.nieblaSutil,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Dar de baja vehículo',
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => confirmarYDarDeBajaVehiculo(
+                              context,
+                              controller: widget.controller!,
+                              vehiculo: v,
+                            ),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              size: 19,
+                              color: AppColors.nieblaSutil,
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (v.placa != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+                        decoration: BoxDecoration(
+                          color: AppColors.asfalto,
+                          borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                          border: Border.all(color: AppColors.borde),
+                        ),
+                        child: Text(v.placa!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.niebla)),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.xl),
 
-            Container(
-              height: 150,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: AppColors.asfalto,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
-                border: Border.all(color: AppColors.borde),
-              ),
-              child: const Center(
-                child: Icon(Icons.directions_car, size: 68, color: AppColors.nieblaSutil),
-              ),
+            VehicleSilhouette(
+              carroceria: v.tipoCarroceriaEfectiva,
+              bodyColor: v.colorEfectivo,
+              height: 155,
             ),
             const SizedBox(height: AppSpacing.xl),
 

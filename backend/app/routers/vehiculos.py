@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core.security import get_current_user_payload, require_role
 from app.db.postgres import ShardSessionFactory, get_shard_session_factory
 from app.models.vehiculo import Vehiculo
-from app.schemas.vehiculo import VehiculoCreate, VehiculoResponse
+from app.schemas.vehiculo import VehiculoAparienciaUpdate, VehiculoCreate, VehiculoResponse
 
 router = APIRouter(prefix="/vehiculos", tags=["Vehículos"])
 
@@ -56,6 +56,8 @@ async def create_vehiculo(
                 existing.modelo = payload.modelo
                 existing.anio = payload.anio
                 existing.apodo = payload.apodo
+                existing.carroceria = payload.carroceria
+                existing.color_hex = payload.color_hex
                 existing.kilometraje_actual = max(
                     existing.kilometraje_actual, payload.kilometraje_actual
                 )
@@ -74,6 +76,8 @@ async def create_vehiculo(
             modelo=payload.modelo,
             anio=payload.anio,
             apodo=payload.apodo,
+            carroceria=payload.carroceria,
+            color_hex=payload.color_hex,
             kilometraje_actual=payload.kilometraje_actual,
             region_id=payload.region_id,
             activo=True,
@@ -132,3 +136,39 @@ async def baja_logica_vehiculo(
 ) -> VehiculoResponse:
     """Logically deactivate a vehicle (`activo = False`) preserving historical logs."""
     return await _soft_delete_vehiculo(id_vehiculo, user_payload, open_session)
+
+
+@router.patch("/{id_vehiculo}/apariencia", response_model=VehiculoResponse)
+async def actualizar_apariencia_vehiculo(
+    id_vehiculo: int,
+    payload: VehiculoAparienciaUpdate,
+    user_payload: Annotated[dict[str, Any], Depends(require_role("CONDUCTOR"))],
+    open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
+) -> VehiculoResponse:
+    """Update optional body style and color hex for a conductor's vehicle."""
+    user_id = int(user_payload["sub"])
+    user_region = int(user_payload.get("region_id", 1))
+    async with open_session(user_region, False) as session:
+        vehiculo = await session.scalar(
+            select(Vehiculo).where(
+                Vehiculo.id_vehiculo == id_vehiculo,
+                Vehiculo.activo.is_(True),
+            )
+        )
+        if vehiculo is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Vehículo no encontrado.",
+            )
+        if vehiculo.id_usuario != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tienes permiso para modificar este vehículo.",
+            )
+        if payload.carroceria is not None:
+            vehiculo.carroceria = payload.carroceria
+        if payload.color_hex is not None:
+            vehiculo.color_hex = payload.color_hex
+        await session.commit()
+        await session.refresh(vehiculo)
+        return VehiculoResponse.model_validate(vehiculo)

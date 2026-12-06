@@ -285,8 +285,8 @@ class TallerDashboardScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     TweenAnimationBuilder<double>(
                       tween: Tween<double>(begin: 0, end: ratio),
-                      duration: const Duration(milliseconds: 580),
-                      curve: Curves.easeOutCubic,
+                      duration: const Duration(milliseconds: 980),
+                      curve: Curves.easeOutQuart,
                       builder: (context, animatedRatio, _) {
                         return ClipRRect(
                           borderRadius: BorderRadius.circular(3),

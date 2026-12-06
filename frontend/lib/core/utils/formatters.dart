@@ -2,6 +2,16 @@
 class AppFormatters {
   AppFormatters._();
 
+  static const _diasSemana = [
+    'Lunes',
+    'Martes',
+    'Miércoles',
+    'Jueves',
+    'Viernes',
+    'Sábado',
+    'Domingo',
+  ];
+
   static const _meses = [
     'ene',
     'feb',
@@ -16,6 +26,23 @@ class AppFormatters {
     'nov',
     'dic',
   ];
+
+  static const _mesesLargos = [
+    'enero',
+    'febrero',
+    'marzo',
+    'abril',
+    'mayo',
+    'junio',
+    'julio',
+    'agosto',
+    'septiembre',
+    'octubre',
+    'noviembre',
+    'diciembre',
+  ];
+
+  static DateTime toLocalCalendar(DateTime dt) => dt.isUtc ? dt.toLocal() : dt;
 
   static String formatKm(int km) {
     final str = km.toString();
@@ -47,14 +74,24 @@ class AppFormatters {
   }
 
   static String formatFechaCorta(DateTime dt) {
-    final day = dt.day.toString().padLeft(2, '0');
-    final month = _meses[dt.month - 1];
-    return '$day $month ${dt.year}';
+    final local = toLocalCalendar(dt);
+    final day = local.day.toString().padLeft(2, '0');
+    final month = _meses[local.month - 1];
+    return '$day $month ${local.year}';
   }
 
   static String formatFechaHora(DateTime dt) {
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    return '${formatFechaCorta(dt)} · $hh:$mm';
+    final local = toLocalCalendar(dt);
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${formatFechaCorta(local)} · $hh:$mm';
+  }
+
+  /// Formato largo en español independiente de locale (Linux, Windows y Web).
+  static String formatFechaLargaConDia(DateTime dt) {
+    final local = dt.toLocal();
+    final diaSemana = _diasSemana[(local.weekday - 1).clamp(0, 6)];
+    final mes = _mesesLargos[(local.month - 1).clamp(0, 11)];
+    return '$diaSemana, ${local.day} de $mes de ${local.year}';
   }
 }

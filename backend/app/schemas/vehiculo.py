@@ -15,6 +15,8 @@ class VehiculoCreate(BaseModel):
     modelo: str = Field(..., min_length=1, max_length=60)
     anio: int = Field(..., ge=1950, le=2030)
     apodo: str | None = Field(default=None, max_length=80)
+    carroceria: str | None = Field(default=None, max_length=30)
+    color_hex: str | None = Field(default=None, max_length=12)
     kilometraje_actual: int = Field(default=0, ge=0)
     region_id: Literal[1, 2]
 
@@ -26,9 +28,21 @@ class VehiculoCreate(BaseModel):
             raise ValueError("Campo obligatorio vacío.")
         return cleaned
 
-    @field_validator("apodo")
+    @field_validator("apodo", "carroceria", "color_hex")
     @classmethod
-    def validate_apodo(cls, v: str | None) -> str | None:
+    def validate_optional_text(cls, v: str | None) -> str | None:
+        return ensure_safe_text(v)
+
+
+class VehiculoAparienciaUpdate(BaseModel):
+    """Optional visual customization payload (body type and color hex)."""
+
+    carroceria: str | None = Field(default=None, max_length=30)
+    color_hex: str | None = Field(default=None, max_length=12)
+
+    @field_validator("carroceria", "color_hex")
+    @classmethod
+    def validate_optional_text(cls, v: str | None) -> str | None:
         return ensure_safe_text(v)
 
 
@@ -44,6 +58,8 @@ class VehiculoResponse(BaseModel):
     modelo: str
     anio: int
     apodo: str | None = None
+    carroceria: str | None = None
+    color_hex: str | None = None
     kilometraje_actual: int
     region_id: int
     activo: bool = True

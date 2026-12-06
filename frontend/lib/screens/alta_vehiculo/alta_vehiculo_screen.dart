@@ -7,8 +7,10 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/vehicle_appearance.dart';
 import '../../widgets/common/torque_card.dart';
 import '../../widgets/common/torque_text_field.dart';
+import '../../widgets/common/vehicle_silhouette.dart';
 
 /// Pantalla 3 — Alta de Vehículo / Garaje.
 ///
@@ -46,6 +48,9 @@ class _AltaVehiculoScreenState extends State<AltaVehiculoScreen> {
   final _apodoCtrl = TextEditingController();
   final _kmCtrl = TextEditingController();
   final _vinCtrl = TextEditingController();
+  TipoCarroceria _carroceria = TipoCarroceria.sedan;
+  bool _carroceriaManual = false;
+  String _colorHex = kColoresVehiculoDisponibles.first.hex;
 
   // Paso 2: Su historia (opcional)
   bool _registrarHistoriaInicial = false;
@@ -62,7 +67,27 @@ class _AltaVehiculoScreenState extends State<AltaVehiculoScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _marcaCtrl.addListener(_actualizarCarroceriaSugerida);
+    _modeloCtrl.addListener(_actualizarCarroceriaSugerida);
+  }
+
+  void _actualizarCarroceriaSugerida() {
+    if (_carroceriaManual) return;
+    final sugerida = detectarCarroceriaPorModelo(
+      _marcaCtrl.text,
+      _modeloCtrl.text,
+    );
+    if (sugerida != _carroceria) {
+      setState(() => _carroceria = sugerida);
+    }
+  }
+
+  @override
   void dispose() {
+    _marcaCtrl.removeListener(_actualizarCarroceriaSugerida);
+    _modeloCtrl.removeListener(_actualizarCarroceriaSugerida);
     _marcaCtrl.dispose();
     _modeloCtrl.dispose();
     _anioCtrl.dispose();
@@ -252,6 +277,16 @@ class _AltaVehiculoScreenState extends State<AltaVehiculoScreen> {
                 const SizedBox(width: AppSpacing.lg),
                 Expanded(child: TorqueTextField(label: 'VIN (opcional)', hint: '17 caracteres', controller: _vinCtrl, validator: _validarVin)),
               ]),
+              const SizedBox(height: AppSpacing.xl),
+              VehicleAppearanceSelector(
+                carroceria: _carroceria,
+                colorHex: _colorHex,
+                onCarroceriaChanged: (v) => setState(() {
+                  _carroceria = v;
+                  _carroceriaManual = true;
+                }),
+                onColorChanged: (hex) => setState(() => _colorHex = hex),
+              ),
             ],
           );
         }
@@ -268,6 +303,16 @@ class _AltaVehiculoScreenState extends State<AltaVehiculoScreen> {
             TorqueTextField(label: 'Kilometraje actual', hint: 'Ej. 54320', controller: _kmCtrl, keyboardType: TextInputType.number, validator: _validarKm),
             const SizedBox(height: AppSpacing.lg),
             TorqueTextField(label: 'VIN (opcional)', hint: '17 caracteres', controller: _vinCtrl, validator: _validarVin),
+            const SizedBox(height: AppSpacing.xl),
+            VehicleAppearanceSelector(
+              carroceria: _carroceria,
+              colorHex: _colorHex,
+              onCarroceriaChanged: (v) => setState(() {
+                _carroceria = v;
+                _carroceriaManual = true;
+              }),
+              onColorChanged: (hex) => setState(() => _colorHex = hex),
+            ),
           ],
         );
       },
@@ -400,12 +445,19 @@ class _AltaVehiculoScreenState extends State<AltaVehiculoScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          VehicleSilhouette(
+            carroceria: _carroceria,
+            bodyColor: parseColorVehiculoHex(_colorHex),
+            height: 120,
+          ),
+          const SizedBox(height: AppSpacing.md),
           Text('Resumen del registro', style: tt.titleMedium),
           const SizedBox(height: AppSpacing.md),
           Text(
             'Vehículo: ${_marcaCtrl.text.trim()} ${_modeloCtrl.text.trim()} (${_anioCtrl.text.trim()})',
             style: tt.bodyMedium,
           ),
+          Text('Carrocería: ${_carroceria.label}', style: tt.bodyMedium),
           if (apodoDisplay.isNotEmpty)
             Text('Apodo: $apodoDisplay', style: tt.bodyMedium),
           Text('Kilometraje: ${_kmCtrl.text.trim()} km', style: tt.bodyMedium),
@@ -450,6 +502,8 @@ class _AltaVehiculoScreenState extends State<AltaVehiculoScreen> {
             modelo: _modeloCtrl.text.trim(),
             anio: anio,
             apodo: _apodoCtrl.text.trim().isEmpty ? null : _apodoCtrl.text.trim(),
+            carroceria: _carroceria.dbValue,
+            colorHex: _colorHex,
             kilometrajeActual: km,
             regionId: ctrl.regionId,
             propietarioNombre: ctrl.usuario?.nombre,

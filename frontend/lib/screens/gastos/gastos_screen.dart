@@ -433,7 +433,7 @@ class _GastosScreenState extends State<GastosScreen> {
                   ),
                   if (widget.controller != null)
                     ChoiceChip(
-                      label: const Text('Analítica API'),
+                      label: const Text('Análisis detallado'),
                       selected: _vistaGrafica == _VistaGrafica.servidor,
                       onSelected: (_) => setState(() {
                         _vistaGrafica = _VistaGrafica.servidor;
@@ -447,16 +447,18 @@ class _GastosScreenState extends State<GastosScreen> {
           const SizedBox(height: AppSpacing.xl),
 
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 320),
-            switchInCurve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 560),
+            switchInCurve: Curves.easeOutQuart,
             switchOutCurve: Curves.easeInCubic,
             transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
+              opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
               child: SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(0, 0.04),
+                  begin: const Offset(0, 0.05),
                   end: Offset.zero,
-                ).animate(animation),
+                ).animate(
+                  CurvedAnimation(parent: animation, curve: Curves.easeOutQuart),
+                ),
                 child: child,
               ),
             ),
@@ -565,14 +567,14 @@ class _GastosScreenState extends State<GastosScreen> {
     final ratio = max > 0 ? (valor / max).clamp(0.0, 1.0) : 0.0;
     final targetHeight = valor > 0 ? math.max(10.0, 120.0 * ratio) : 3.0;
     final pct = totalSerie > 0 ? ((valor / totalSerie) * 100).round() : 0;
-    final duration = Duration(milliseconds: 520 + (index * 110).clamp(0, 500));
+    final duration = Duration(milliseconds: 980 + (index * 160).clamp(0, 640));
 
     return Expanded(
       child: TweenAnimationBuilder<double>(
         key: ValueKey('bar-$label-${valor.toStringAsFixed(2)}'),
         tween: Tween<double>(begin: 0, end: 1),
         duration: duration,
-        curve: Curves.easeOutCubic,
+        curve: Curves.easeOutQuart,
         builder: (context, progress, _) {
           final currentHeight = targetHeight * progress;
           final currentVal = valor * progress;
@@ -683,8 +685,8 @@ class _GastosScreenState extends State<GastosScreen> {
             final bytes = base64Decode(b64);
             return TweenAnimationBuilder<double>(
               tween: Tween<double>(begin: 0.0, end: 1.0),
-              duration: const Duration(milliseconds: 420),
-              curve: Curves.easeOutCubic,
+              duration: const Duration(milliseconds: 780),
+              curve: Curves.easeOutQuart,
               builder: (context, t, child) {
                 return Opacity(
                   opacity: t,

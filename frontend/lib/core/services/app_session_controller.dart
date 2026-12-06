@@ -233,6 +233,7 @@ class AppSessionController extends ChangeNotifier {
       _servicios = snapshot.servicios;
       _bitacoras = snapshot.bitacoras;
       _talleresDisponibles = snapshot.talleres;
+      await _aplicarEstilosGuardados();
       _alertas = generarAlertasMantenimiento(
         rol: rol,
         vehiculos: _vehiculos,
@@ -381,8 +382,26 @@ class AppSessionController extends ChangeNotifier {
       _costosPorKm[v.idVehiculo] = await _vehiculoRepo.calcularCostoPorKm(v.idVehiculo);
     }
 
+    await _aplicarEstilosGuardados();
     await _actualizarAlertasYNotificar();
     await _persistirEstado();
+  }
+
+  Future<void> _aplicarEstilosGuardados() async {
+    if (_vehiculos.isEmpty) return;
+    final estilos = await _storage.loadVehicleStyles();
+    if (estilos.isEmpty) return;
+    _vehiculos = _vehiculos.map((v) {
+      final saved = estilos[v.vin.toUpperCase()];
+      if (saved == null) return v;
+      final carroceria = (v.carroceria != null && v.carroceria!.isNotEmpty)
+          ? v.carroceria
+          : saved['carroceria'];
+      final colorHex = (v.colorHex != null && v.colorHex!.isNotEmpty)
+          ? v.colorHex
+          : saved['color_hex'];
+      return v.copyWith(carroceria: carroceria, colorHex: colorHex);
+    }).toList();
   }
 
   Future<void> _actualizarAlertasYNotificar() async {
@@ -542,6 +561,13 @@ class AppSessionController extends ChangeNotifier {
         ? nuevo.copyWith(idUsuario: _usuario!.idUsuario)
         : nuevo;
     final created = await _vehiculoRepo.registrarVehiculo(payload);
+    if (payload.carroceria != null || payload.colorHex != null) {
+      await _storage.saveVehicleStyle(
+        vin: created.vin,
+        carroceria: payload.carroceria ?? created.carroceria,
+        colorHex: payload.colorHex ?? created.colorHex,
+      );
+    }
     _vehiculoActivoId = created.idVehiculo;
     await _cargarContextoRol();
     if (_requiereAltaVehiculoInicial) {
@@ -553,6 +579,33 @@ class AppSessionController extends ChangeNotifier {
     }
     notifyListeners();
     return created;
+  }
+
+  /// Actualiza carrocería y color del vehículo (persistencia local + API si está disponible).
+  Future<void> actualizarAparienciaVehiculo({
+    required Vehiculo vehiculo,
+    required String carroceria,
+    required String colorHex,
+  }) async {
+    await _storage.saveVehicleStyle(
+      vin: vehiculo.vin,
+      carroceria: carroceria,
+      colorHex: colorHex,
+    );
+    await _vehiculoRepo.actualizarApariencia(
+      idVehiculo: vehiculo.idVehiculo,
+      carroceria: carroceria,
+      colorHex: colorHex,
+    );
+    _vehiculos = _vehiculos
+        .map(
+          (v) => v.idVehiculo == vehiculo.idVehiculo
+              ? v.copyWith(carroceria: carroceria, colorHex: colorHex)
+              : v,
+        )
+        .toList();
+    await _persistirEstado();
+    notifyListeners();
   }
 
   /// Realiza baja lógica de un vehículo (`activo = false`) sin borrar su historial.

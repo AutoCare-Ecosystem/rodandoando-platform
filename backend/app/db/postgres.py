@@ -106,12 +106,12 @@ async def ensure_runtime_columns() -> None:
             if engine.dialect.name != "postgresql":
                 continue
             async with engine.begin() as conn:
-                await conn.execute(
-                    text(
-                        "ALTER TABLE vehiculo "
-                        "ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE"
-                    )
-                )
+                for ddl in (
+                    "ALTER TABLE vehiculo ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE",
+                    "ALTER TABLE vehiculo ADD COLUMN IF NOT EXISTS carroceria VARCHAR(30)",
+                    "ALTER TABLE vehiculo ADD COLUMN IF NOT EXISTS color_hex VARCHAR(12)",
+                ):
+                    await conn.execute(text(ddl))
         except (SQLAlchemyError, OSError, ValueError):
             # Ignore when DB is offline or running isolated unit tests.
             continue

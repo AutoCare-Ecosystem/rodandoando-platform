@@ -6,6 +6,7 @@ import '../core/services/notification_service.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/formatters.dart';
 import '../screens/alta_vehiculo/alta_vehiculo_screen.dart';
 import '../screens/garaje/garaje_screen.dart';
 import '../screens/gastos/gastos_screen.dart';
@@ -434,84 +435,98 @@ class _AppShellState extends State<AppShell> {
         final showTutorial = widget.controller.mostrarTutorialGuiado &&
             !widget.controller.requiereAltaVehiculoInicial;
 
-        return Stack(
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final isDesktop = width >= AppTheme.desktopBreakpoint;
-                final isTablet = width >= AppTheme.mobileBreakpoint && !isDesktop;
+        return TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0.0, end: 1.0),
+          duration: const Duration(milliseconds: 520),
+          curve: Curves.easeOutQuart,
+          builder: (context, t, child) {
+            return Opacity(
+              opacity: t,
+              child: Transform.translate(
+                offset: Offset(0, (1 - t) * 10),
+                child: child,
+              ),
+            );
+          },
+          child: Stack(
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final isDesktop = width >= AppTheme.desktopBreakpoint;
+                  final isTablet = width >= AppTheme.mobileBreakpoint && !isDesktop;
 
-                if (isDesktop || isTablet) {
+                  if (isDesktop || isTablet) {
+                    return Scaffold(
+                      backgroundColor: bg,
+                      body: Row(
+                        children: [
+                          if (isDesktop) _buildSidebar(context, isTaller) else _buildTabletRail(context, isTaller),
+                          const VerticalDivider(width: 1),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                _buildTopBar(context),
+                                const Divider(height: 1),
+                                if (widget.controller.modoOffline) _buildOfflineBanner(context),
+                                Expanded(child: _currentScreen),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  // ── Móvil (< 600px) ──
                   return Scaffold(
                     backgroundColor: bg,
-                    body: Row(
-                      children: [
-                        if (isDesktop) _buildSidebar(context, isTaller) else _buildTabletRail(context, isTaller),
-                        const VerticalDivider(width: 1),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              _buildTopBar(context),
-                              const Divider(height: 1),
-                              if (widget.controller.modoOffline) _buildOfflineBanner(context),
-                              Expanded(child: _currentScreen),
-                            ],
+                    appBar: AppBar(
+                      backgroundColor: cs.surface,
+                      titleSpacing: AppSpacing.lg,
+                      title: const BrandLogo(fontSize: 16),
+                      actions: [
+                        _NotificationBellButton(
+                          unreadCount: widget.controller.alertasNoLeidasCount,
+                          onPressed: _mostrarCentroNotificaciones,
+                        ),
+                        IconButton(
+                          tooltip: widget.themeMode == ThemeMode.dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
+                          icon: Icon(
+                            widget.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
                           ),
+                          onPressed: widget.onToggleTheme,
                         ),
                       ],
+                      bottom: const PreferredSize(
+                        preferredSize: Size.fromHeight(1),
+                        child: Divider(height: 1),
+                      ),
+                    ),
+                    body: Column(
+                      children: [
+                        if (widget.controller.modoOffline) _buildOfflineBanner(context),
+                        Expanded(child: _currentScreen),
+                      ],
+                    ),
+                    bottomNavigationBar: NavigationBar(
+                      selectedIndex: _currentIndex,
+                      onDestinationSelected: _selectTab,
+                      destinations: destinations,
                     ),
                   );
-                }
-
-                // ── Móvil (< 600px) ──
-                return Scaffold(
-                  backgroundColor: bg,
-                  appBar: AppBar(
-                    backgroundColor: cs.surface,
-                    titleSpacing: AppSpacing.lg,
-                    title: const BrandLogo(fontSize: 16),
-                    actions: [
-                      _NotificationBellButton(
-                        unreadCount: widget.controller.alertasNoLeidasCount,
-                        onPressed: _mostrarCentroNotificaciones,
-                      ),
-                      IconButton(
-                        tooltip: widget.themeMode == ThemeMode.dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro',
-                        icon: Icon(
-                          widget.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                        ),
-                        onPressed: widget.onToggleTheme,
-                      ),
-                    ],
-                    bottom: const PreferredSize(
-                      preferredSize: Size.fromHeight(1),
-                      child: Divider(height: 1),
-                    ),
-                  ),
-                  body: Column(
-                    children: [
-                      if (widget.controller.modoOffline) _buildOfflineBanner(context),
-                      Expanded(child: _currentScreen),
-                    ],
-                  ),
-                  bottomNavigationBar: NavigationBar(
-                    selectedIndex: _currentIndex,
-                    onDestinationSelected: _selectTab,
-                    destinations: destinations,
-                  ),
-                );
-              },
-            ),
-            if (showTutorial)
-              TutorialGuiadoOverlay(
-                rol: widget.controller.rol,
-                stepIndex: _tutorialStep,
-                onPrevious: () => _avanzarTutorial(-1),
-                onNext: () => _avanzarTutorial(1),
-                onFinish: _finalizarTutorial,
+                },
               ),
-          ],
+              if (showTutorial)
+                TutorialGuiadoOverlay(
+                  rol: widget.controller.rol,
+                  stepIndex: _tutorialStep,
+                  onPrevious: () => _avanzarTutorial(-1),
+                  onNext: () => _avanzarTutorial(1),
+                  onFinish: _finalizarTutorial,
+                ),
+            ],
+          ),
         );
       },
     );
@@ -819,7 +834,10 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
           if (width >= 900) ...[
-            Text('Martes, 1 de diciembre de 2026', style: tt.bodySmall),
+            Text(
+              AppFormatters.formatFechaLargaConDia(DateTime.now()),
+              style: tt.bodySmall,
+            ),
             const SizedBox(width: AppSpacing.lg),
           ],
           IconButton(
