@@ -3,6 +3,8 @@
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager
 
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -94,6 +96,25 @@ async def get_db_session(
     session_factory = get_sessionmaker(shard_key)
     async with session_factory() as session:
         yield session
+
+
+async def ensure_runtime_columns() -> None:
+    """Apply lightweight idempotent column additions on active PostgreSQL shards."""
+    for shard_key in ("norte", "sur"):
+        try:
+            engine = get_engine(shard_key)
+            if engine.dialect.name != "postgresql":
+                continue
+            async with engine.begin() as conn:
+                for ddl in (
+                    "ALTER TABLE vehiculo ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT TRUE",
+                    "ALTER TABLE vehiculo ADD COLUMN IF NOT EXISTS carroceria VARCHAR(30)",
+                    "ALTER TABLE vehiculo ADD COLUMN IF NOT EXISTS color_hex VARCHAR(12)",
+                ):
+                    await conn.execute(text(ddl))
+        except (SQLAlchemyError, OSError, ValueError):
+            # Ignore when DB is offline or running isolated unit tests.
+            continue
 
 
 async def close_all_engines() -> None:

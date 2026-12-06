@@ -95,6 +95,10 @@ class _PerfilScreenState extends State<PerfilScreen> {
           const SnackBar(content: Text('Datos de cuenta actualizados.')),
         );
       }
+    } on DomainValidationException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } finally {
       if (mounted) setState(() => _guardandoUsuario = false);
     }
@@ -402,6 +406,12 @@ class _PerfilScreenState extends State<PerfilScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('Preferencias y acceso', style: tt.headlineMedium),
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                onPressed: widget.controller.iniciarTutorialGuiado,
+                icon: const Icon(Icons.explore_outlined),
+                label: const Text('Ver tutorial guiado'),
+              ),
               const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
                 onPressed: widget.onToggleTheme,

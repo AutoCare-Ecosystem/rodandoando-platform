@@ -46,16 +46,47 @@ class BitacoraPersonal {
     required this.regionId,
   });
 
+  static final RegExp _litrosRegex = RegExp(
+    r'(\d+(?:[.,]\d+)?)\s*(?:l|lt|lts|litros?)\b',
+    caseSensitive: false,
+  );
+
+  /// Extrae los litros cargados desde `notas` cuando fueron indicados (ej. "40.5 L · Magna").
+  double? get litrosRegistrados {
+    if (notas == null || notas!.trim().isEmpty) return null;
+    final match = _litrosRegex.firstMatch(notas!);
+    if (match == null) return null;
+    final raw = match.group(1)?.replaceAll(',', '.');
+    final parsed = double.tryParse(raw ?? '');
+    if (parsed == null || parsed <= 0) return null;
+    return parsed;
+  }
+
+  /// Combina el volumen en litros con las notas sin alterar el esquema SQL.
+  static String notasConLitros(String notas, double? litros) {
+    final limpio = notas.trim();
+    if (litros == null || litros <= 0) return limpio;
+    final litrosStr =
+        litros % 1 == 0 ? litros.toStringAsFixed(0) : litros.toStringAsFixed(2);
+    if (_litrosRegex.hasMatch(limpio)) return limpio;
+    if (limpio.isEmpty) return '$litrosStr L';
+    return '$litrosStr L · $limpio';
+  }
+
   factory BitacoraPersonal.fromJson(Map<String, dynamic> json) {
+    final rawMonto = json['monto'];
+    final parsedMonto = rawMonto is num
+        ? rawMonto.toDouble()
+        : (double.tryParse(rawMonto?.toString() ?? '') ?? 0.0);
     return BitacoraPersonal(
-      idRegistro: json['id_registro'] as int,
-      idVehiculo: json['id_vehiculo'] as int,
+      idRegistro: (json['id_registro'] as num).toInt(),
+      idVehiculo: (json['id_vehiculo'] as num).toInt(),
       fecha: DateTime.parse(json['fecha'] as String),
-      kilometraje: json['kilometraje'] as int,
+      kilometraje: (json['kilometraje'] as num).toInt(),
       categoria: CategoriaBitacora.fromDb(json['categoria'] as String?),
-      monto: (json['monto'] as num).toDouble(),
+      monto: parsedMonto,
       notas: json['notas'] as String?,
-      regionId: json['region_id'] as int,
+      regionId: (json['region_id'] as num).toInt(),
     );
   }
 

@@ -67,7 +67,10 @@ async def list_servicios(
         if id_vehiculo is not None:
             stmt = stmt.where(ServicioTaller.id_vehiculo == id_vehiculo)
         elif role == "CONDUCTOR":
-            user_vehicles = select(Vehiculo.id_vehiculo).where(Vehiculo.id_usuario == user_id)
+            user_vehicles = select(Vehiculo.id_vehiculo).where(
+                Vehiculo.id_usuario == user_id,
+                Vehiculo.activo.is_(True),
+            )
             stmt = stmt.where(ServicioTaller.id_vehiculo.in_(user_vehicles))
         elif role == "TALLER":
             user_talleres = select(Taller.id_taller).where(Taller.id_usuario == user_id)
@@ -114,6 +117,32 @@ async def create_servicio_taller(
             region_id=payload.region_id,
         )
         session.add(servicio)
+        await session.commit()
+        await session.refresh(servicio)
+        return ServicioResponse.model_validate(servicio)
+
+
+@router.patch(
+    "/servicios/{id_servicio}/iniciar",
+    response_model=ServicioResponse,
+)
+async def start_servicio_taller(
+    id_servicio: int,
+    user_payload: Annotated[dict[str, Any], Depends(require_role("TALLER"))],
+    open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
+) -> ServicioResponse:
+    """Move a pending service order to EN_PROCESO (TALLER role required)."""
+    region_id = int(user_payload.get("region_id", 1))
+    async with open_session(region_id, False) as session:
+        servicio = await session.scalar(
+            select(ServicioTaller).where(ServicioTaller.id_servicio == id_servicio)
+        )
+        if servicio is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Orden de servicio no encontrada.",
+            )
+        servicio.estatus = "EN_PROCESO"
         await session.commit()
         await session.refresh(servicio)
         return ServicioResponse.model_validate(servicio)

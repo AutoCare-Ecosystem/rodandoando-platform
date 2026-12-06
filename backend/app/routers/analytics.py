@@ -10,6 +10,7 @@ from app.core.security import get_current_user_payload
 from app.db.mongodb import get_analytics_collection
 from app.db.postgres import ShardSessionFactory, get_shard_session_factory
 from app.models.bitacora import BitacoraPersonal
+from app.models.vehiculo import Vehiculo
 from app.schemas.analytics import AnalyticsChartResponse, AnalyticsSummaryResponse, ChartType
 from app.services.analytics_service import (
     compute_analytics_summary,
@@ -23,10 +24,18 @@ router = APIRouter(prefix="/analytics", tags=["Analítica y Gráficas"])
 async def _fetch_vehicle_records(
     session: AsyncSession,
     id_vehiculo: int | None,
+    user_payload: dict[str, Any],
 ) -> list[dict[str, Any]]:
     stmt = select(BitacoraPersonal)
     if id_vehiculo is not None:
         stmt = stmt.where(BitacoraPersonal.id_vehiculo == id_vehiculo)
+    elif user_payload.get("rol") == "CONDUCTOR":
+        user_id = int(user_payload["sub"])
+        own_vehicles = select(Vehiculo.id_vehiculo).where(
+            Vehiculo.id_usuario == user_id,
+            Vehiculo.activo.is_(True),
+        )
+        stmt = stmt.where(BitacoraPersonal.id_vehiculo.in_(own_vehicles))
     rows = (await session.scalars(stmt)).all()
     return [
         {
@@ -50,7 +59,7 @@ async def get_analytics_summary(
     """Return Pandas-computed expense and cost-per-km summary KPIs."""
     region_id = int(user_payload.get("region_id", 1))
     async with open_session(region_id, True) as session:
-        records = await _fetch_vehicle_records(session, id_vehiculo)
+        records = await _fetch_vehicle_records(session, id_vehiculo, user_payload)
         return compute_analytics_summary(records)
 
 
@@ -65,7 +74,7 @@ async def get_analytics_chart(
     """Return a Matplotlib analytical chart as raw PNG or Base64 JSON."""
     region_id = int(user_payload.get("region_id", 1))
     async with open_session(region_id, True) as session:
-        records = await _fetch_vehicle_records(session, id_vehiculo)
+        records = await _fetch_vehicle_records(session, id_vehiculo, user_payload)
         if output_format == "base64":
             return AnalyticsChartResponse(
                 chart_type=chart_type,

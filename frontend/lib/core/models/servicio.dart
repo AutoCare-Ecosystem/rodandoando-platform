@@ -1,3 +1,4 @@
+import '../utils/formatters.dart';
 import '../utils/sha256.dart';
 
 /// Estado de un servicio de mantenimiento (`servicio_taller.estatus`).
@@ -71,6 +72,11 @@ class Servicio {
   String? get diagnosticoTecnico => diagnostico;
   String get estatusDb => estado.dbValue;
 
+  static double _parseDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0.0;
+  }
+
   /// Verifica el sello SHA-256 contra `fn_calcular_hash_servicio`.
   bool get hashVerificado {
     if (hashIntegridad.isEmpty) return false;
@@ -84,23 +90,28 @@ class Servicio {
   }
 
   factory Servicio.fromJson(Map<String, dynamic> json) {
-    final idSrv = json['id_servicio'] as int;
-    final fechaRaw = json['fecha'] as String?;
+    final idSrv = (json['id_servicio'] as num).toInt();
+    final fechaRaw = json['fecha']?.toString();
+    final parsedFecha = fechaRaw != null ? DateTime.tryParse(fechaRaw) : null;
+    final fechaLegible = (json['fecha_legible'] as String?) ??
+        (parsedFecha != null
+            ? AppFormatters.formatFechaCorta(parsedFecha)
+            : (fechaRaw ?? ''));
     return Servicio(
       id: idSrv.toString(),
       idServicio: idSrv,
-      idVehiculo: json['id_vehiculo'] as int,
-      idTaller: json['id_taller'] as int,
+      idVehiculo: (json['id_vehiculo'] as num).toInt(),
+      idTaller: (json['id_taller'] as num).toInt(),
       titulo: json['tipo_servicio'] as String,
       taller: (json['taller_nombre'] as String?) ?? 'Taller #${json['id_taller']}',
-      fecha: (json['fecha_legible'] as String?) ?? fechaRaw ?? '',
+      fecha: fechaLegible,
       fechaIso: fechaRaw,
-      kilometraje: json['kilometraje'] as int,
-      costoEstimado: (json['costo_total'] as num).toDouble(),
+      kilometraje: (json['kilometraje'] as num).toInt(),
+      costoEstimado: _parseDouble(json['costo_total']),
       estado: EstadoServicio.fromDb(json['estatus'] as String?),
       diagnostico: json['diagnostico_tecnico'] as String?,
       hashIntegridad: (json['hash_integridad'] as String?) ?? '',
-      regionId: json['region_id'] as int,
+      regionId: (json['region_id'] as num).toInt(),
       vehiculoResumen: json['vehiculo_resumen'] as String?,
       vehiculoVin: json['vehiculo_vin'] as String?,
       propietarioNombre: json['propietario_nombre'] as String?,
