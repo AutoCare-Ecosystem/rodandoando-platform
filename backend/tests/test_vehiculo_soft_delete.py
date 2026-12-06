@@ -104,12 +104,10 @@ async def test_baja_logica_vehiculo_oculta_y_conserva_historial(
     assert del_res.status_code == 200
     assert del_res.json()["activo"] is False
 
-    # GET conserva el estado lógico para que Flutter pueda mostrar el detalle.
+    # Ya no aparece en GET /vehiculos tras la baja lógica
     list_res = await client.get("/vehiculos", headers=headers)
     assert list_res.status_code == 200
-    assert len(list_res.json()) == 1
-    assert list_res.json()[0]["id_vehiculo"] == id_vehiculo
-    assert list_res.json()[0]["activo"] is False
+    assert list_res.json() == []
 
     # Tampoco permite nuevos registros sobre vehículo dado de baja
     bit_after = await client.post(

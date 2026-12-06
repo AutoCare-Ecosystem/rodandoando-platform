@@ -4,15 +4,11 @@ import 'package:rodandoando_platform/core/data/mock_database.dart';
 import 'package:rodandoando_platform/core/models/gasto.dart';
 import 'package:rodandoando_platform/core/models/usuario.dart';
 import 'package:rodandoando_platform/core/models/vehiculo.dart';
-import 'package:rodandoando_platform/core/repositories/exceptions.dart';
 import 'package:rodandoando_platform/core/services/app_session_controller.dart';
 import 'package:rodandoando_platform/core/services/local_storage_service.dart';
 import 'package:rodandoando_platform/main.dart';
 import 'package:rodandoando_platform/screens/gastos/gastos_screen.dart';
-import 'package:rodandoando_platform/screens/garaje/garaje_screen.dart';
-import 'package:rodandoando_platform/widgets/common/indicador_card.dart';
 import 'package:rodandoando_platform/widgets/common/torque_text_field.dart';
-import 'package:rodandoando_platform/widgets/conductor/registrar_mantenimiento_modal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -114,7 +110,7 @@ void main() {
   );
 
   testWidgets(
-    'Baja lógica conserva el vehículo y muestra únicamente Ver detalle',
+    'Baja lógica oculta el vehículo en toda la UI y conserva historial en BD',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -141,6 +137,14 @@ void main() {
           regionId: RegionOperativa.zonaNorte,
         ),
       );
+      await ctrl.registrarBitacora(
+        idVehiculo: v.idVehiculo,
+        fecha: DateTime.now(),
+        kilometraje: 18200,
+        categoria: CategoriaBitacora.gasolina,
+        monto: 450,
+        notas: 'Carga previa',
+      );
       final activo = await ctrl.registrarVehiculo(
         const Vehiculo(
           id: '0',
@@ -165,215 +169,43 @@ void main() {
       // Tocar botón de baja y confirmar en el diálogo
       await tester.tap(find.byTooltip('Dar de baja vehículo'));
       await tester.pumpAndSettle();
-      expect(find.text('Dar de baja vehículo'), findsWidgets);
-
       await tester.tap(find.widgetWithText(ElevatedButton, 'Dar de baja'));
       await tester.pumpAndSettle();
 
-      expect(ctrl.vehiculos, hasLength(2));
-      expect(ctrl.vehiculoPorId(v.idVehiculo)?.activo, isFalse);
-      expect(find.text('Tu garaje está vacío'), findsNothing);
-      expect(find.text('Ver detalle'), findsOneWidget);
-      expect(find.text('VEHÍCULO DADO DE BAJA'), findsOneWidget);
-      expect(find.text('Rayo (Suzuki) · Dado de baja'), findsOneWidget);
-      expect(find.text('Ver diagnóstico →'), findsNothing);
-      expect(find.text('Salud del vehículo'), findsNothing);
-      expect(find.text('Gasto del mes'), findsNothing);
-      expect(find.text('El próximo paso'), findsNothing);
-      expect(find.byType(IndicadorCard), findsNothing);
+      // El vehículo dado de baja desaparece de la sesión, UI y caché local
+      expect(ctrl.vehiculos, hasLength(1));
+      expect(ctrl.vehiculoPorId(v.idVehiculo), isNull);
+      expect(ctrl.vehiculoActivo?.idVehiculo, activo.idVehiculo);
+      expect(find.text('Suzuki'), findsNothing);
+      expect(find.textContaining('Dado de baja'), findsNothing);
+      expect(find.text('Hyundai'), findsWidgets);
 
       final persistedSnapshot = await LocalStorageService().loadSnapshot();
       expect(
-        persistedSnapshot.vehiculos
-            .firstWhere((item) => item.idVehiculo == v.idVehiculo)
-            .activo,
+        persistedSnapshot.vehiculos.any((item) => item.idVehiculo == v.idVehiculo),
         isFalse,
       );
 
       await ctrl.recargarDatos();
-      expect(ctrl.vehiculoPorId(v.idVehiculo)?.activo, isFalse);
+      expect(ctrl.vehiculoPorId(v.idVehiculo), isNull);
 
-      await expectLater(
-        ctrl.registrarBitacora(
-          idVehiculo: v.idVehiculo,
-          fecha: DateTime.now(),
-          kilometraje: v.kilometrajeActual,
-          categoria: CategoriaBitacora.gasolina,
-          monto: 100,
-        ),
-        throwsA(
-          isA<DomainValidationException>().having(
-            (error) => error.message,
-            'message',
-            contains('vehículo dado de baja'),
-          ),
-        ),
-      );
-
-      // El vehículo activo mantiene los indicadores y el diagnóstico normales.
-      ctrl.seleccionarVehiculo(activo.idVehiculo);
-      await tester.pumpAndSettle();
-      expect(find.text('Ver diagnóstico →'), findsOneWidget);
-      expect(find.text('Salud del vehículo'), findsOneWidget);
-      expect(find.byType(IndicadorCard), findsNWidgets(3));
-      expect(find.text('Rayo (Suzuki) · Dado de baja'), findsOneWidget);
-
-      ctrl.seleccionarVehiculo(v.idVehiculo);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Ver detalle'));
-      await tester.tap(find.text('Ver detalle'));
-      await tester.pumpAndSettle();
-      expect(find.text('Registrar mantenimiento'), findsNothing);
-      expect(find.text('Dar de baja vehículo'), findsNothing);
-
-      // En MockDatabase el registro persiste con activo == false
+      // En MockDatabase persiste con activo == false y su historial intacto
       final persisted = MockDatabase.instance.vehiculos.firstWhere(
         (item) => item.idVehiculo == v.idVehiculo,
       );
       expect(persisted.activo, isFalse);
-    },
-  );
-
-  testWidgets(
-    'Gastos y modal impiden registrar para un vehículo dado de baja',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      final ctrl = AppSessionController.mock();
-      await ctrl.registrarCuenta(
-        nombre: 'Dueño Baja',
-        email: 'baja.modal@rodando.com',
-        rol: RolUsuario.conductor,
-        regionId: RegionOperativa.zonaNorte,
-      );
-      ctrl.resolverAltaVehiculoInicial(mostrarTutorial: false);
-      final inactivo = await ctrl.registrarVehiculo(
-        const Vehiculo(
-          id: '0',
-          vin: 'JM1BP1V7XM1999887',
-          marca: 'Suzuki',
-          modelo: 'Swift',
-          anio: 2022,
-          kilometrajeActual: 18000,
-          regionId: RegionOperativa.zonaNorte,
-        ),
-      );
-      await ctrl.registrarVehiculo(
-        const Vehiculo(
-          id: '0',
-          vin: 'KMHD84LF4HU199887',
-          marca: 'Hyundai',
-          modelo: 'Elantra',
-          anio: 2021,
-          kilometrajeActual: 24000,
-          regionId: RegionOperativa.zonaNorte,
-        ),
-      );
-      await ctrl.darDeBajaVehiculo(inactivo.idVehiculo);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: GastosScreen(controller: ctrl)),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('dado de baja'));
-      await tester.pumpAndSettle();
-      expect(find.text('Registrar gasto'), findsNothing);
-
-      await tester.tap(find.textContaining('Hyundai Elantra'));
-      await tester.pumpAndSettle();
-      expect(find.text('Registrar gasto'), findsOneWidget);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => mostrarModalRegistrarMantenimientoConductor(
-                  context,
-                  controller: ctrl,
-                  vehiculoInicial: inactivo,
-                ),
-                child: const Text('Abrir registro'),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Abrir registro'));
-      await tester.pumpAndSettle();
       expect(
-        find.textContaining('Este vehículo está dado de baja'),
-        findsOneWidget,
+        MockDatabase.instance.bitacoras.any((b) => b.idVehiculo == v.idVehiculo),
+        isTrue,
       );
-      expect(find.text('Guardar registro'), findsNothing);
-    },
-  );
 
-  testWidgets(
-    'La baja enfoca la ficha inactiva aunque otro vehículo estuviera seleccionado',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      final ctrl = AppSessionController.mock();
-      await ctrl.registrarCuenta(
-        nombre: 'Dueño Selección',
-        email: 'baja.seleccion@rodando.com',
-        rol: RolUsuario.conductor,
-        regionId: RegionOperativa.zonaNorte,
-      );
-      ctrl.resolverAltaVehiculoInicial(mostrarTutorial: false);
-      final vehiculoDadoDeBaja = await ctrl.registrarVehiculo(
-        const Vehiculo(
-          id: '0',
-          vin: 'JM1BP1V7XM1999886',
-          marca: 'Suzuki',
-          modelo: 'Swift',
-          anio: 2022,
-          apodo: 'Rayo',
-          kilometrajeActual: 18000,
-          regionId: RegionOperativa.zonaNorte,
-        ),
-      );
-      final vehiculoActivo = await ctrl.registrarVehiculo(
-        const Vehiculo(
-          id: '0',
-          vin: 'KMHD84LF4HU199886',
-          marca: 'Hyundai',
-          modelo: 'Elantra',
-          anio: 2021,
-          kilometrajeActual: 24000,
-          regionId: RegionOperativa.zonaNorte,
-        ),
-      );
-      ctrl.seleccionarVehiculo(vehiculoActivo.idVehiculo);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ListenableBuilder(
-            listenable: ctrl,
-            builder: (context, _) =>
-                Scaffold(body: GarajeScreen(controller: ctrl)),
-          ),
-        ),
-      );
+      // Al dar de baja el último vehículo activo muestra estado vacío del garaje
+      await tester.tap(find.byTooltip('Dar de baja vehículo'));
       await tester.pumpAndSettle();
-      expect(find.text('Ver diagnóstico →'), findsOneWidget);
-
-      await ctrl.darDeBajaVehiculo(vehiculoDadoDeBaja.idVehiculo);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dar de baja'));
       await tester.pumpAndSettle();
-      expect(ctrl.vehiculoActivo?.idVehiculo, vehiculoDadoDeBaja.idVehiculo);
-      expect(ctrl.vehiculoActivo?.activo, isFalse);
-
-      expect(find.text('VEHÍCULO DADO DE BAJA'), findsOneWidget);
-      expect(find.text('Ver detalle'), findsOneWidget);
-      expect(find.text('Ver diagnóstico →'), findsNothing);
-      expect(find.byType(IndicadorCard), findsNothing);
+      expect(ctrl.vehiculos, isEmpty);
+      expect(find.text('Tu garaje está vacío'), findsOneWidget);
     },
   );
 }

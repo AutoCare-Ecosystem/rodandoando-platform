@@ -21,8 +21,8 @@ Future<bool> confirmarYDarDeBajaVehiculo(
       title: const Text('Dar de baja vehículo'),
       content: Text(
         '¿Deseas dar de baja "$nombre"?\n\n'
-        'Se conservará en tu garaje para consultar su detalle e historial, '
-        'pero ya no podrás registrar gastos ni mantenimiento para este vehículo.',
+        'Dejará de aparecer en tu garaje, servicios y gráficas, pero su historial '
+        'de mantenimientos se conservará de forma segura en la base de datos.',
       ),
       actions: [
         TextButton(

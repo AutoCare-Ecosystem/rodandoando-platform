@@ -46,6 +46,7 @@ class AppSessionController extends ChangeNotifier {
   List<AlertaNotificacion> _alertas = [];
   final Set<String> _alertasLeidas = {};
   final Set<String> _alertasNotificadas = {};
+  final Set<int> _bajasRecientesIds = {};
   ResumenAnaliticoTaller? _analiticaTaller;
   final Map<int, double> _costosPorKm = {};
   bool _cargando = false;
@@ -296,10 +297,11 @@ class AppSessionController extends ChangeNotifier {
       }
       _servicios = snapshot.servicios;
       _bitacoras = snapshot.bitacoras;
+      _vehiculos = _vehiculos.where((v) => v.activo).toList();
       await _aplicarEstilosGuardados();
       _alertas = generarAlertasMantenimiento(
         rol: rol,
-        vehiculos: _vehiculos.where((v) => v.activo).toList(),
+        vehiculos: _vehiculos,
         bitacoras: _bitacoras,
         servicios: _servicios,
       );
@@ -429,9 +431,6 @@ class AppSessionController extends ChangeNotifier {
   Future<void> _cargarContextoRol() async {
     final user = _usuario;
     if (user == null) return;
-    final vehiculosAnteriores = List<Vehiculo>.from(_vehiculos);
-    final serviciosAnteriores = List<Servicio>.from(_servicios);
-    final bitacorasAnteriores = List<BitacoraPersonal>.from(_bitacoras);
 
     if (user.rol == RolUsuario.taller) {
       _taller = await _tallerRepo.obtenerPorUsuario(user.idUsuario);
@@ -440,25 +439,12 @@ class AppSessionController extends ChangeNotifier {
       final vehiculosRemotos = await _vehiculoRepo.listarPorRegion(
         activeRegion,
       );
-      _vehiculos = _conservarBajasLocales(
-        vehiculosRemotos,
-        vehiculosAnteriores,
-        regionId: activeRegion,
-      );
-      final idsInactivos = _vehiculos
-          .where((v) => !v.activo)
-          .map((v) => v.idVehiculo)
-          .toSet();
-      final List<Servicio> serviciosRemotos = _taller != null
+      _vehiculos = vehiculosRemotos
+          .where((v) => v.activo && !_bajasRecientesIds.contains(v.idVehiculo))
+          .toList();
+      _servicios = _taller != null
           ? await _servicioRepo.listarPorTaller(_taller!.idTaller)
           : <Servicio>[];
-      _servicios = _conservarHistorialInactivo(
-        serviciosRemotos,
-        serviciosAnteriores,
-        idsInactivos,
-        (servicio) => servicio.idServicio,
-        (servicio) => servicio.idVehiculo,
-      );
       _bitacoras = []; // bitacora_personal es exclusiva de CONDUCTOR
       _analiticaTaller = await _analiticaRepo.obtenerResumenDashboardTaller(
         activeRegion,
@@ -470,38 +456,23 @@ class AppSessionController extends ChangeNotifier {
       final vehiculosRemotos = await _vehiculoRepo.listarPorConductor(
         user.idUsuario,
       );
-      _vehiculos = _conservarBajasLocales(
-        vehiculosRemotos,
-        vehiculosAnteriores,
-        usuarioId: user.idUsuario,
-      );
-      final idsInactivos = _vehiculos
-          .where((v) => !v.activo)
-          .map((v) => v.idVehiculo)
-          .toSet();
+      _vehiculos = vehiculosRemotos
+          .where((v) => v.activo && !_bajasRecientesIds.contains(v.idVehiculo))
+          .toList();
+      final activeIds = _vehiculos.map((v) => v.idVehiculo).toSet();
       final serviciosRemotos = await _servicioRepo.listarPorConductor(
         user.idUsuario,
       );
-      _servicios = _conservarHistorialInactivo(
-        serviciosRemotos,
-        serviciosAnteriores,
-        idsInactivos,
-        (servicio) => servicio.idServicio,
-        (servicio) => servicio.idVehiculo,
-      );
+      _servicios = serviciosRemotos
+          .where((s) => activeIds.contains(s.idVehiculo))
+          .toList();
       final allBitacora = <BitacoraPersonal>[];
       for (final v in _vehiculos) {
         allBitacora.addAll(
           await _vehiculoRepo.listarBitacoraPorVehiculo(v.idVehiculo),
         );
       }
-      _bitacoras = _conservarHistorialInactivo(
-        allBitacora,
-        bitacorasAnteriores,
-        idsInactivos,
-        (bitacora) => bitacora.idRegistro,
-        (bitacora) => bitacora.idVehiculo,
-      );
+      _bitacoras = allBitacora;
     }
 
     _costosPorKm.clear();
@@ -514,38 +485,6 @@ class AppSessionController extends ChangeNotifier {
     await _aplicarEstilosGuardados();
     await _actualizarAlertasYNotificar();
     await _persistirEstado();
-  }
-
-  List<Vehiculo> _conservarBajasLocales(
-    List<Vehiculo> vehiculosRemotos,
-    List<Vehiculo> vehiculosAnteriores, {
-    int? usuarioId,
-    int? regionId,
-  }) {
-    final idsRemotos = vehiculosRemotos.map((v) => v.idVehiculo).toSet();
-    final bajasLocales = vehiculosAnteriores.where((v) {
-      if (v.activo || idsRemotos.contains(v.idVehiculo)) return false;
-      if (usuarioId != null && v.idUsuario != usuarioId) return false;
-      if (regionId != null && v.regionId != regionId) return false;
-      return true;
-    });
-    return [...vehiculosRemotos, ...bajasLocales];
-  }
-
-  List<T> _conservarHistorialInactivo<T>(
-    List<T> remoto,
-    List<T> anterior,
-    Set<int> idsVehiculosInactivos,
-    int Function(T) idRegistro,
-    int Function(T) idVehiculo,
-  ) {
-    final idsRemotos = remoto.map(idRegistro).toSet();
-    final historialLocal = anterior.where(
-      (registro) =>
-          idsVehiculosInactivos.contains(idVehiculo(registro)) &&
-          !idsRemotos.contains(idRegistro(registro)),
-    );
-    return [...remoto, ...historialLocal];
   }
 
   Future<void> _aplicarEstilosGuardados() async {
@@ -818,6 +757,7 @@ class AppSessionController extends ChangeNotifier {
         ? nuevo.copyWith(idUsuario: _usuario!.idUsuario)
         : nuevo;
     final created = await _vehiculoRepo.registrarVehiculo(payload);
+    _bajasRecientesIds.remove(created.idVehiculo);
     if (payload.carroceria != null || payload.colorHex != null) {
       await _storage.saveVehicleStyle(
         vin: created.vin,
@@ -865,17 +805,23 @@ class AppSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Realiza baja lógica de un vehículo (`activo = false`) sin borrar su historial.
+  /// Realiza baja lógica de un vehículo (`activo = false`) ocultándolo en la UI
+  /// mientras conserva su historial en la base de datos.
   Future<void> darDeBajaVehiculo(int idVehiculo) async {
     await _vehiculoRepo.darDeBajaVehiculo(idVehiculo);
+    _bajasRecientesIds.add(idVehiculo);
+    if (_vehiculoActivoId == idVehiculo) {
+      _vehiculoActivoId = null;
+    }
     _vehiculos = _vehiculos
-        .map(
-          (vehicle) => vehicle.idVehiculo == idVehiculo
-              ? vehicle.copyWith(activo: false)
-              : vehicle,
-        )
+        .where((v) => v.idVehiculo != idVehiculo && v.activo)
         .toList();
-    _vehiculoActivoId = idVehiculo;
+    final activeIds = _vehiculos.map((v) => v.idVehiculo).toSet();
+    _servicios =
+        _servicios.where((s) => activeIds.contains(s.idVehiculo)).toList();
+    _bitacoras =
+        _bitacoras.where((b) => activeIds.contains(b.idVehiculo)).toList();
+    _costosPorKm.remove(idVehiculo);
     await _actualizarAlertasYNotificar();
     await _persistirEstado();
     notifyListeners();
@@ -897,6 +843,7 @@ class AppSessionController extends ChangeNotifier {
     _alertas = [];
     _alertasLeidas.clear();
     _alertasNotificadas.clear();
+    _bajasRecientesIds.clear();
     _analiticaTaller = null;
     _costosPorKm.clear();
     _modoOffline = false;

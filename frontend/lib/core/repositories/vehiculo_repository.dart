@@ -36,6 +36,7 @@ class HttpVehiculoRepository implements VehiculoRepository {
     return data
         .whereType<Map<String, dynamic>>()
         .map(Vehiculo.fromJson)
+        .where((v) => v.activo)
         .toList();
   }
 
@@ -171,17 +172,23 @@ class MockVehiculoRepository implements VehiculoRepository {
 
   @override
   Future<List<Vehiculo>> listarPorConductor(int idUsuario) async {
-    return _db.vehiculos.where((v) => v.idUsuario == idUsuario).toList();
+    return _db.vehiculos
+        .where((v) => v.idUsuario == idUsuario && v.activo)
+        .toList();
   }
 
   @override
   Future<List<Vehiculo>> listarPorRegion(int regionId) async {
-    return _db.vehiculos.where((v) => v.regionId == regionId).toList();
+    return _db.vehiculos
+        .where((v) => v.regionId == regionId && v.activo)
+        .toList();
   }
 
   @override
   Future<Vehiculo?> obtenerPorId(int idVehiculo) async {
-    final matches = _db.vehiculos.where((v) => v.idVehiculo == idVehiculo);
+    final matches = _db.vehiculos.where(
+      (v) => v.idVehiculo == idVehiculo && v.activo,
+    );
     return matches.isNotEmpty ? matches.first : null;
   }
 

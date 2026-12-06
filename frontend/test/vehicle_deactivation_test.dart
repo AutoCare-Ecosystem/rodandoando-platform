@@ -9,7 +9,7 @@ import 'package:rodandoando_platform/core/repositories/vehiculo_repository.dart'
 
 void main() {
   test(
-    'el repositorio conserva vehículos inactivos recibidos desde la API',
+    'el repositorio excluye vehículos inactivos recibidos desde la API',
     () async {
       final client = MockClient((request) async {
         expect(request.method, 'GET');
@@ -39,8 +39,7 @@ void main() {
 
       final vehicles = await HttpVehiculoRepository(api).listarPorConductor(11);
 
-      expect(vehicles, hasLength(1));
-      expect(vehicles.single.activo, isFalse);
+      expect(vehicles, isEmpty);
       api.dispose();
     },
   );
