@@ -4,9 +4,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Caché SQLite local y cola offline para sincronización posterior con la API.
 class LocalDatabaseService {
-  LocalDatabaseService({this.factoryOverride});
+  LocalDatabaseService({this.factoryOverride, this.databasePath});
 
   final DatabaseFactory? factoryOverride;
+  final String? databasePath;
   Database? _database;
 
   static const int databaseVersion = 2;
@@ -29,11 +30,14 @@ class LocalDatabaseService {
         factory = databaseFactoryFfi;
       }
     }
-    final dbPath = await factory.getDatabasesPath();
+    final resolvedPath =
+        databasePath ??
+        path.join(await factory.getDatabasesPath(), 'rodandoando_local.db');
     return factory.openDatabase(
-      path.join(dbPath, 'rodandoando_local.db'),
+      resolvedPath,
       options: OpenDatabaseOptions(
         version: databaseVersion,
+        singleInstance: databasePath == null,
         onCreate: (db, version) async {
           await _createSchema(db);
         },

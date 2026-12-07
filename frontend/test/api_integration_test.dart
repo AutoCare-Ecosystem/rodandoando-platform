@@ -21,10 +21,13 @@ import 'package:rodandoando_platform/screens/alta_vehiculo/alta_vehiculo_screen.
 import 'package:rodandoando_platform/screens/garaje/garaje_screen.dart';
 import 'package:rodandoando_platform/screens/gastos/gastos_screen.dart';
 import 'package:rodandoando_platform/screens/servicios/servicios_screen.dart';
+import 'package:rodandoando_platform/services/local_database_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   setUp(() {
+    sqfliteFfiInit();
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -173,7 +176,14 @@ void main() {
       client: mockHttp,
     );
     final storage = LocalStorageService();
-    final ctrl = AppSessionController(apiClient: apiClient, storage: storage);
+    final ctrl = AppSessionController(
+      apiClient: apiClient,
+      storage: storage,
+      localDatabase: LocalDatabaseService(
+        factoryOverride: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      ),
+    );
 
     await ctrl.iniciarSesion(
       email: 'alex@rodando.com',
@@ -254,6 +264,10 @@ void main() {
     final ctrlOffline = AppSessionController(
       apiClient: apiTimeout,
       storage: storage,
+      localDatabase: LocalDatabaseService(
+        factoryOverride: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      ),
     );
     await ctrlOffline.restaurarSesion();
     expect(ctrlOffline.usuario?.nombre, 'Offline User');
@@ -266,7 +280,14 @@ void main() {
         (_) async => http.Response(jsonEncode({'detail': 'Token expirado'}), 401),
       ),
     );
-    final ctrl401 = AppSessionController(apiClient: api401, storage: storage);
+    final ctrl401 = AppSessionController(
+      apiClient: api401,
+      storage: storage,
+      localDatabase: LocalDatabaseService(
+        factoryOverride: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      ),
+    );
     await ctrl401.restaurarSesion();
     expect(ctrl401.usuario, isNull);
   });

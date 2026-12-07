@@ -14,7 +14,10 @@ void main() {
   test(
     'SQLite local guarda perfil, vehículos y bitácoras pendientes',
     () async {
-      final service = LocalDatabaseService(factoryOverride: databaseFactoryFfi);
+      final service = LocalDatabaseService(
+        factoryOverride: databaseFactoryFfi,
+        databasePath: inMemoryDatabasePath,
+      );
       await service.clearCache();
 
       await service.saveProfile('{"id_usuario":1,"nombre":"Darely"}');
@@ -44,7 +47,10 @@ void main() {
   );
 
   test('SQLite conserva activo=false en el caché del vehículo', () async {
-    final service = LocalDatabaseService(factoryOverride: databaseFactoryFfi);
+    final service = LocalDatabaseService(
+      factoryOverride: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
     await service.clearCache();
     const inactive = Vehiculo(
       id: '10',
@@ -69,7 +75,10 @@ void main() {
   });
 
   test('SQLite registra sincronización exitosa y conserva errores', () async {
-    final service = LocalDatabaseService(factoryOverride: databaseFactoryFfi);
+    final service = LocalDatabaseService(
+      factoryOverride: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
     await service.clearCache();
     final payload = jsonEncode({
       'id_registro': 0,
@@ -106,7 +115,10 @@ void main() {
   });
 
   test('Sincronización valida región, odómetro, monto y fecha', () async {
-    final database = LocalDatabaseService(factoryOverride: databaseFactoryFfi);
+    final database = LocalDatabaseService(
+      factoryOverride: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
     final sync = BitacoraSyncService(MockVehiculoRepository(), database);
     const vehicle = Vehiculo(
       id: '10',
