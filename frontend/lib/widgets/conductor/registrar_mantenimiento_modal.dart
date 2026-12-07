@@ -103,9 +103,11 @@ class _RegistrarMantenimientoFormState
   void initState() {
     super.initState();
     _categoria = widget.categoriaInicial;
-    final lista = widget.controller.vehiculos;
-    _vehiculoSeleccionado =
-        widget.vehiculoInicial ?? (lista.isNotEmpty ? lista.first : null);
+    final lista = widget.controller.vehiculos.where((v) => v.activo).toList();
+    final inicial = widget.vehiculoInicial;
+    _vehiculoSeleccionado = inicial == null
+        ? (lista.isNotEmpty ? lista.first : null)
+        : widget.controller.vehiculoPorId(inicial.idVehiculo) ?? inicial;
     _kmCtrl = TextEditingController(
       text: _vehiculoSeleccionado != null
           ? _vehiculoSeleccionado!.kilometrajeActual.toString()
@@ -136,7 +138,15 @@ class _RegistrarMantenimientoFormState
 
   Future<void> _guardar() async {
     final v = _vehiculoSeleccionado;
-    if (v == null || !_formKey.currentState!.validate()) return;
+    if (v == null) return;
+    final estadoActual = widget.controller.vehiculoPorId(v.idVehiculo);
+    if (estadoActual?.activo == false || !v.activo) {
+      setState(() {
+        _errorMsg = 'No puedes registrar gastos ni mantenimiento para un vehículo dado de baja.';
+      });
+      return;
+    }
+    if (!_formKey.currentState!.validate()) return;
 
     setState(() {
       _guardando = true;
@@ -147,7 +157,8 @@ class _RegistrarMantenimientoFormState
       final km = int.parse(_kmCtrl.text.trim());
       final monto = double.parse(_montoCtrl.text.trim());
       final litrosRaw = _litrosCtrl.text.trim().replaceAll(',', '.');
-      final litros = _categoria == CategoriaBitacora.gasolina && litrosRaw.isNotEmpty
+      final litros =
+          _categoria == CategoriaBitacora.gasolina && litrosRaw.isNotEmpty
           ? double.tryParse(litrosRaw)
           : null;
       final notasBase = _notasCtrl.text.trim().isEmpty
@@ -178,7 +189,15 @@ class _RegistrarMantenimientoFormState
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final vehiculos = widget.controller.vehiculos;
+    final vehiculos = widget.controller.vehiculos
+        .where((v) => v.activo)
+        .toList();
+    final estadoSeleccionado = _vehiculoSeleccionado == null
+        ? null
+        : widget.controller.vehiculoPorId(_vehiculoSeleccionado!.idVehiculo);
+    final vehiculoDadoDeBaja =
+        _vehiculoSeleccionado != null &&
+        (estadoSeleccionado?.activo == false || !_vehiculoSeleccionado!.activo);
     final esMantenimiento =
         _categoria == CategoriaBitacora.mantenimientoPropio ||
         _categoria == CategoriaBitacora.refaccion;
@@ -220,7 +239,21 @@ class _RegistrarMantenimientoFormState
           ),
           const SizedBox(height: AppSpacing.lg),
 
-          if (vehiculos.isEmpty)
+          if (vehiculoDadoDeBaja)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+                border: Border.all(color: AppColors.error),
+              ),
+              child: Text(
+                'Este vehículo está dado de baja. No puedes registrar gastos ni mantenimiento.',
+                style: tt.bodyMedium?.copyWith(color: AppColors.error),
+              ),
+            )
+          else if (vehiculos.isEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(AppSpacing.md),
@@ -345,7 +378,9 @@ class _RegistrarMantenimientoFormState
                 label: 'Litros cargados (opcional)',
                 hint: 'Ej. 38.5 (para calcular km/l exacto)',
                 controller: _litrosCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 validator: (val) {
                   final trimmed = (val ?? '').trim().replaceAll(',', '.');
                   if (trimmed.isEmpty) return null;
@@ -406,16 +441,15 @@ class _RegistrarMantenimientoFormState
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
-                  onPressed:
-                      _guardando ? null : () => Navigator.of(context).pop(),
+                  onPressed: _guardando
+                      ? null
+                      : () => Navigator.of(context).pop(),
                   child: const Text('Cancelar'),
                 ),
                 const SizedBox(width: AppSpacing.md),
                 ElevatedButton(
                   onPressed: _guardando ? null : _guardar,
-                  child: Text(
-                    _guardando ? 'Guardando...' : 'Guardar registro',
-                  ),
+                  child: Text(_guardando ? 'Guardando...' : 'Guardar registro'),
                 ),
               ],
             ),

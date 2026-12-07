@@ -8,43 +8,40 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/vehicle_appearance.dart';
 import '../common/torque_text_field.dart';
 
-/// Muestra el formulario para registrar una nueva orden de servicio.
-Future<Servicio?> mostrarModalRegistrarServicioTaller(
+Future<T?> _mostrarModalResponsivo<T>(
   BuildContext context, {
-  required AppSessionController controller,
-  Vehiculo? vehiculoInicial,
+  required Widget child,
+  double maxWidth = 560,
 }) {
   final isWide = MediaQuery.sizeOf(context).width >= AppTheme.mobileBreakpoint;
-  final body = _RegistrarServicioForm(
-    controller: controller,
-    vehiculoInicial: vehiculoInicial,
-  );
-
   if (isWide) {
-    return showDialog<Servicio>(
+    return showDialog<T>(
       context: context,
       builder: (ctx) => Dialog(
         insetPadding: const EdgeInsets.all(AppSpacing.xl),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.xl),
-            child: body,
+            child: child,
           ),
         ),
       ),
     );
   }
 
-  return showModalBottomSheet<Servicio>(
+  return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.radiusPanel)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(AppSpacing.radiusPanel),
+      ),
     ),
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(
@@ -53,7 +50,33 @@ Future<Servicio?> mostrarModalRegistrarServicioTaller(
         top: AppSpacing.lg,
         bottom: MediaQuery.viewInsetsOf(ctx).bottom + AppSpacing.lg,
       ),
-      child: SingleChildScrollView(child: body),
+      child: SingleChildScrollView(child: child),
+    ),
+  );
+}
+
+/// Muestra un formulario rápido para que el taller registre un vehículo de cliente.
+Future<Vehiculo?> mostrarModalRegistrarVehiculoTaller(
+  BuildContext context, {
+  required AppSessionController controller,
+}) {
+  return _mostrarModalResponsivo<Vehiculo>(
+    context,
+    child: _RegistrarVehiculoTallerForm(controller: controller),
+  );
+}
+
+/// Muestra el formulario para registrar una nueva orden de servicio.
+Future<Servicio?> mostrarModalRegistrarServicioTaller(
+  BuildContext context, {
+  required AppSessionController controller,
+  Vehiculo? vehiculoInicial,
+}) {
+  return _mostrarModalResponsivo<Servicio>(
+    context,
+    child: _RegistrarServicioForm(
+      controller: controller,
+      vehiculoInicial: vehiculoInicial,
     ),
   );
 }
@@ -66,45 +89,13 @@ Future<Servicio?> mostrarModalCerrarOrdenTaller(
   required Servicio servicio,
   required Vehiculo? vehiculo,
 }) {
-  final isWide = MediaQuery.sizeOf(context).width >= AppTheme.mobileBreakpoint;
-  final body = _CerrarOrdenForm(
-    controller: controller,
-    servicio: servicio,
-    vehiculo: vehiculo,
-  );
-
-  if (isWide) {
-    return showDialog<Servicio>(
-      context: context,
-      builder: (ctx) => Dialog(
-        insetPadding: const EdgeInsets.all(AppSpacing.xl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: body,
-          ),
-        ),
-      ),
-    );
-  }
-
-  return showModalBottomSheet<Servicio>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacing.radiusPanel)),
-    ),
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(
-        left: AppSpacing.lg,
-        right: AppSpacing.lg,
-        top: AppSpacing.lg,
-        bottom: MediaQuery.viewInsetsOf(ctx).bottom + AppSpacing.lg,
-      ),
-      child: SingleChildScrollView(child: body),
+  return _mostrarModalResponsivo<Servicio>(
+    context,
+    maxWidth: 520,
+    child: _CerrarOrdenForm(
+      controller: controller,
+      servicio: servicio,
+      vehiculo: vehiculo,
     ),
   );
 }
@@ -142,10 +133,15 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
   @override
   void initState() {
     super.initState();
-    final lista = widget.controller.vehiculos;
-    _vehiculoSeleccionado = widget.vehiculoInicial ?? (lista.isNotEmpty ? lista.first : null);
+    final lista = widget.controller.vehiculos.where((v) => v.activo).toList();
+    final inicial = widget.vehiculoInicial;
+    _vehiculoSeleccionado = inicial == null
+        ? (lista.isNotEmpty ? lista.first : null)
+        : widget.controller.vehiculoPorId(inicial.idVehiculo) ?? inicial;
     _kmCtrl = TextEditingController(
-      text: _vehiculoSeleccionado != null ? _vehiculoSeleccionado!.kilometrajeActual.toString() : '',
+      text: _vehiculoSeleccionado != null
+          ? _vehiculoSeleccionado!.kilometrajeActual.toString()
+          : '',
     );
   }
 
@@ -159,7 +155,21 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate() || _vehiculoSeleccionado == null) return;
+    final vehiculo = _vehiculoSeleccionado;
+    final estadoActual = vehiculo == null
+        ? null
+        : widget.controller.vehiculoPorId(vehiculo.idVehiculo);
+    if (vehiculo != null &&
+        (estadoActual?.activo == false || !vehiculo.activo)) {
+      setState(() {
+        _errorMsg =
+            'No puedes registrar mantenimiento para un vehículo dado de baja.';
+      });
+      return;
+    }
+    if (!_formKey.currentState!.validate() || _vehiculoSeleccionado == null) {
+      return;
+    }
     setState(() {
       _guardando = true;
       _errorMsg = null;
@@ -187,11 +197,33 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
     }
   }
 
+  Future<void> _registrarNuevoVehiculo() async {
+    final creado = await mostrarModalRegistrarVehiculoTaller(
+      context,
+      controller: widget.controller,
+    );
+    if (creado != null && mounted) {
+      setState(() {
+        _vehiculoSeleccionado = creado;
+        _kmCtrl.text = creado.kilometrajeActual.toString();
+        _errorMsg = null;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final vehiculos = widget.controller.vehiculos;
+    final vehiculos = widget.controller.vehiculos
+        .where((v) => v.activo)
+        .toList();
+    final estadoSeleccionado = _vehiculoSeleccionado == null
+        ? null
+        : widget.controller.vehiculoPorId(_vehiculoSeleccionado!.idVehiculo);
+    final vehiculoDadoDeBaja =
+        _vehiculoSeleccionado != null &&
+        (estadoSeleccionado?.activo == false || !_vehiculoSeleccionado!.activo);
     final taller = widget.controller.taller;
 
     return Form(
@@ -208,7 +240,10 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
                   children: [
                     Text(
                       'NUEVA ORDEN DE SERVICIO',
-                      style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
+                      style: tt.labelSmall?.copyWith(
+                        color: AppColors.rojoMazda,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text('Registrar orden', style: tt.headlineMedium),
@@ -227,24 +262,59 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
           ],
           const SizedBox(height: AppSpacing.lg),
 
-          if (vehiculos.isEmpty)
+          if (vehiculoDadoDeBaja)
             Container(
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
                 color: AppColors.error.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
               ),
-              child: const Text('No hay vehículos registrados disponibles para asignar.'),
+              child: const Text(
+                'Este vehículo está dado de baja. No puedes registrar mantenimiento.',
+              ),
+            )
+          else if (vehiculos.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'No hay vehículos registrados disponibles para asignar.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  ElevatedButton.icon(
+                    onPressed: _guardando ? null : _registrarNuevoVehiculo,
+                    icon: const Icon(Icons.directions_car_outlined, size: 18),
+                    label: const Text('Registrar vehículo'),
+                  ),
+                ],
+              ),
             )
           else ...[
-            Text('Vehículo del cliente', style: tt.labelMedium),
-            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Expanded(child: Text('Vehículo del cliente', style: tt.labelMedium)),
+                TextButton.icon(
+                  onPressed: _guardando ? null : _registrarNuevoVehiculo,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Nuevo vehículo'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
             DropdownButtonFormField<int>(
               initialValue: _vehiculoSeleccionado?.idVehiculo,
               isExpanded: true,
               decoration: const InputDecoration(),
               items: vehiculos.map((v) {
-                final owner = v.propietarioNombre != null ? ' · ${v.propietarioNombre}' : '';
+                final owner = v.propietarioNombre != null
+                    ? ' · ${v.propietarioNombre}'
+                    : '';
                 return DropdownMenuItem<int>(
                   value: v.idVehiculo,
                   child: Text(
@@ -275,7 +345,9 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
               label: 'Tipo de servicio',
               hint: 'Ej. Cambio de aceite y filtro',
               controller: _tipoCtrl,
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Ingresa el tipo de servicio' : null,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Ingresa el tipo de servicio'
+                  : null,
             ),
             const SizedBox(height: AppSpacing.sm),
             Wrap(
@@ -303,8 +375,11 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
                     keyboardType: TextInputType.number,
                     validator: (v) {
                       final parsed = int.tryParse((v ?? '').trim());
-                      if (parsed == null || parsed < 0) return 'Kilometraje inválido';
-                      final actual = _vehiculoSeleccionado?.kilometrajeActual ?? 0;
+                      if (parsed == null || parsed < 0) {
+                        return 'Kilometraje inválido';
+                      }
+                      final actual =
+                          _vehiculoSeleccionado?.kilometrajeActual ?? 0;
                       if (parsed < actual) {
                         return 'Mínimo ${AppFormatters.formatKm(actual)} km';
                       }
@@ -318,7 +393,9 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
                     label: 'Costo estimado (MXN)',
                     hint: 'Ej. 1450.00',
                     controller: _costoCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     validator: (v) {
                       final parsed = double.tryParse((v ?? '').trim());
                       if (parsed == null || parsed < 0) return 'Monto >= 0';
@@ -335,7 +412,9 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
               hint: 'Observaciones iniciales de recepción...',
               controller: _diagnosticoCtrl,
               maxLines: 3,
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Ingresa el diagnóstico inicial' : null,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Ingresa el diagnóstico inicial'
+                  : null,
             ),
             const SizedBox(height: AppSpacing.md),
 
@@ -345,9 +424,14 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
                 decoration: BoxDecoration(
                   color: AppColors.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
-                  border: Border.all(color: AppColors.error.withValues(alpha: 0.5)),
+                  border: Border.all(
+                    color: AppColors.error.withValues(alpha: 0.5),
+                  ),
                 ),
-                child: Text(_errorMsg!, style: const TextStyle(fontSize: 12, color: AppColors.error)),
+                child: Text(
+                  _errorMsg!,
+                  style: const TextStyle(fontSize: 12, color: AppColors.error),
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
             ],
@@ -370,7 +454,9 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: _guardando ? null : () => Navigator.of(context).pop(),
+                    onPressed: _guardando
+                        ? null
+                        : () => Navigator.of(context).pop(),
                     child: const Text('Cancelar'),
                   ),
                 ),
@@ -378,7 +464,9 @@ class _RegistrarServicioFormState extends State<_RegistrarServicioForm> {
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _guardando ? null : _submit,
-                    child: Text(_guardando ? 'Guardando...' : 'Registrar orden'),
+                    child: Text(
+                      _guardando ? 'Guardando...' : 'Registrar orden',
+                    ),
                   ),
                 ),
               ],
@@ -413,7 +501,8 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
   String? _errorMsg;
   bool _guardando = false;
 
-  int get _odometroActual => widget.vehiculo?.kilometrajeActual ?? widget.servicio.kilometraje;
+  int get _odometroActual =>
+      widget.vehiculo?.kilometrajeActual ?? widget.servicio.kilometraje;
 
   @override
   void initState() {
@@ -422,8 +511,12 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
         ? widget.servicio.kilometraje
         : _odometroActual;
     _kmCtrl = TextEditingController(text: kmInicial.toString());
-    _costoCtrl = TextEditingController(text: widget.servicio.costoEstimado.toStringAsFixed(2));
-    _diagnosticoCtrl = TextEditingController(text: widget.servicio.diagnostico ?? '');
+    _costoCtrl = TextEditingController(
+      text: widget.servicio.costoEstimado.toStringAsFixed(2),
+    );
+    _diagnosticoCtrl = TextEditingController(
+      text: widget.servicio.diagnostico ?? '',
+    );
   }
 
   @override
@@ -481,7 +574,10 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
                   children: [
                     Text(
                       'ORDEN #${widget.servicio.idServicio}',
-                      style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
+                      style: tt.labelSmall?.copyWith(
+                        color: AppColors.rojoMazda,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text('Cerrar y certificar orden', style: tt.headlineMedium),
@@ -502,7 +598,10 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Odómetro actual registrado: ${AppFormatters.formatKm(_odometroActual)} km',
-            style: tt.bodySmall?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w600),
+            style: tt.bodySmall?.copyWith(
+              color: cs.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
 
@@ -517,7 +616,9 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
                   keyboardType: TextInputType.number,
                   validator: (v) {
                     final parsed = int.tryParse((v ?? '').trim());
-                    if (parsed == null || parsed < 0) return 'Kilometraje inválido';
+                    if (parsed == null || parsed < 0) {
+                      return 'Kilometraje inválido';
+                    }
                     if (parsed < _odometroActual) {
                       return 'No puede ser < ${AppFormatters.formatKm(_odometroActual)} km';
                     }
@@ -531,7 +632,9 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
                   label: 'Costo final (MXN)',
                   hint: '0.00',
                   controller: _costoCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   validator: (v) {
                     final parsed = double.tryParse((v ?? '').trim());
                     if (parsed == null || parsed < 0) return 'Monto inválido';
@@ -548,7 +651,9 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
             hint: 'Trabajos realizados, refacciones instaladas y recomendaciones...',
             controller: _diagnosticoCtrl,
             maxLines: 3,
-            validator: (v) => (v == null || v.trim().isEmpty) ? 'Ingresa el diagnóstico final' : null,
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? 'Ingresa el diagnóstico final'
+                : null,
           ),
           const SizedBox(height: AppSpacing.md),
 
@@ -558,9 +663,14 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
               decoration: BoxDecoration(
                 color: AppColors.error.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
-                border: Border.all(color: AppColors.error.withValues(alpha: 0.5)),
+                border: Border.all(
+                  color: AppColors.error.withValues(alpha: 0.5),
+                ),
               ),
-              child: Text(_errorMsg!, style: const TextStyle(fontSize: 12, color: AppColors.error)),
+              child: Text(
+                _errorMsg!,
+                style: const TextStyle(fontSize: 12, color: AppColors.error),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
           ],
@@ -583,7 +693,9 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _guardando ? null : () => Navigator.of(context).pop(),
+                  onPressed: _guardando
+                      ? null
+                      : () => Navigator.of(context).pop(),
                   child: const Text('Cancelar'),
                 ),
               ),
@@ -592,6 +704,291 @@ class _CerrarOrdenFormState extends State<_CerrarOrdenForm> {
                 child: ElevatedButton(
                   onPressed: _guardando ? null : _submit,
                   child: Text(_guardando ? 'Cerrando...' : 'Finalizar orden'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RegistrarVehiculoTallerForm extends StatefulWidget {
+  final AppSessionController controller;
+
+  const _RegistrarVehiculoTallerForm({required this.controller});
+
+  @override
+  State<_RegistrarVehiculoTallerForm> createState() =>
+      _RegistrarVehiculoTallerFormState();
+}
+
+class _RegistrarVehiculoTallerFormState
+    extends State<_RegistrarVehiculoTallerForm> {
+  final _formKey = GlobalKey<FormState>();
+  final _marcaCtrl = TextEditingController();
+  final _modeloCtrl = TextEditingController();
+  final _anioCtrl = TextEditingController();
+  final _kmCtrl = TextEditingController();
+  final _vinCtrl = TextEditingController();
+  final _ownerEmailCtrl = TextEditingController();
+
+  TipoCarroceria _carroceria = TipoCarroceria.sedan;
+  bool _carroceriaManual = false;
+  final String _colorHex = kColoresVehiculoDisponibles.first.hex;
+  String? _errorMsg;
+  bool _guardando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _marcaCtrl.addListener(_actualizarCarroceriaSugerida);
+    _modeloCtrl.addListener(_actualizarCarroceriaSugerida);
+  }
+
+  void _actualizarCarroceriaSugerida() {
+    if (_carroceriaManual) return;
+    final sugerida = detectarCarroceriaPorModelo(
+      _marcaCtrl.text,
+      _modeloCtrl.text,
+    );
+    if (sugerida != _carroceria) {
+      setState(() => _carroceria = sugerida);
+    }
+  }
+
+  @override
+  void dispose() {
+    _marcaCtrl.removeListener(_actualizarCarroceriaSugerida);
+    _modeloCtrl.removeListener(_actualizarCarroceriaSugerida);
+    _marcaCtrl.dispose();
+    _modeloCtrl.dispose();
+    _anioCtrl.dispose();
+    _kmCtrl.dispose();
+    _vinCtrl.dispose();
+    _ownerEmailCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _guardando) return;
+    setState(() {
+      _guardando = true;
+      _errorMsg = null;
+    });
+    try {
+      final anio = int.parse(_anioCtrl.text.trim());
+      final km = int.parse(_kmCtrl.text.trim());
+      final vinInput = _vinCtrl.text.trim().toUpperCase();
+      final vinFinal = vinInput.isEmpty
+          ? 'VIN${DateTime.now().millisecondsSinceEpoch}'
+              .padRight(17, '0')
+              .substring(0, 17)
+          : vinInput;
+
+      final ownerEmail = _ownerEmailCtrl.text.trim().toLowerCase();
+
+      final creado = await widget.controller.registrarVehiculo(
+        Vehiculo(
+          id: '0',
+          idUsuario: widget.controller.usuario?.idUsuario ?? 1,
+          vin: vinFinal,
+          marca: _marcaCtrl.text.trim(),
+          modelo: _modeloCtrl.text.trim(),
+          anio: anio,
+          carroceria: _carroceria.dbValue,
+          colorHex: _colorHex,
+          kilometrajeActual: km,
+          regionId: widget.controller.regionId,
+          propietarioEmail: ownerEmail.isEmpty ? null : ownerEmail,
+        ),
+      );
+      if (mounted) {
+        Navigator.of(context).pop(creado);
+      }
+    } on DomainValidationException catch (e) {
+      if (mounted) setState(() => _errorMsg = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _errorMsg = 'No se pudo registrar el vehículo: $e');
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CATÁLOGO DE CLIENTES',
+                      style: tt.labelSmall?.copyWith(
+                        color: AppColors.rojoMazda,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text('Registrar vehículo', style: tt.headlineMedium),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TorqueTextField(
+                  label: 'Marca',
+                  hint: 'Ej. Chevrolet',
+                  controller: _marcaCtrl,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Ingresa la marca'
+                      : null,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: TorqueTextField(
+                  label: 'Modelo',
+                  hint: 'Ej. Spark',
+                  controller: _modeloCtrl,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Ingresa el modelo'
+                      : null,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TorqueTextField(
+                  label: 'Año',
+                  hint: 'Ej. 2020',
+                  controller: _anioCtrl,
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    final parsed = int.tryParse((v ?? '').trim());
+                    if (parsed == null || parsed < 1950 || parsed > 2030) {
+                      return 'Año 1950..2030';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: TorqueTextField(
+                  label: 'Kilometraje actual',
+                  hint: 'Ej. 35000',
+                  controller: _kmCtrl,
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    final parsed = int.tryParse((v ?? '').trim());
+                    if (parsed == null || parsed < 0) {
+                      return 'Kilometraje >= 0';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TorqueTextField(
+            label: 'VIN / Número de serie (opcional)',
+            hint: '17 caracteres o déjalo vacío para generar uno',
+            controller: _vinCtrl,
+            validator: (v) {
+              final trimmed = (v ?? '').trim();
+              if (trimmed.isNotEmpty && trimmed.length != 17) {
+                return 'Debe tener exactamente 17 caracteres';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TorqueTextField(
+            label: 'Correo del cliente (opcional)',
+            hint: 'cliente@correo.com — vincula el auto al conductor',
+            controller: _ownerEmailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            validator: (v) {
+              final trimmed = (v ?? '').trim();
+              if (trimmed.isNotEmpty && !trimmed.contains('@')) {
+                return 'Ingresa un correo válido';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text('Carrocería', style: tt.labelMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: TipoCarroceria.values
+                .map(
+                  (tipo) => ChoiceChip(
+                    label: Text(tipo.label, style: const TextStyle(fontSize: 12)),
+                    selected: _carroceria == tipo,
+                    onSelected: (_) => setState(() {
+                      _carroceria = tipo;
+                      _carroceriaManual = true;
+                    }),
+                  ),
+                )
+                .toList(),
+          ),
+          if (_errorMsg != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusControl),
+              ),
+              child: Text(
+                _errorMsg!,
+                style: const TextStyle(fontSize: 12, color: AppColors.error),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xl),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _guardando
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  child: const Text('Cancelar'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _guardando ? null : _submit,
+                  child: Text(_guardando ? 'Guardando...' : 'Guardar vehículo'),
                 ),
               ),
             ],

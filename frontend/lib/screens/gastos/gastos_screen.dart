@@ -51,6 +51,16 @@ class _GastosScreenState extends State<GastosScreen> {
     return ctrl.vehiculoPorId(id) != null ? id : null;
   }
 
+  bool get _puedeRegistrarGasto {
+    final ctrl = widget.controller;
+    if (ctrl == null) return false;
+    final filtroId = _filtroActivoId;
+    if (filtroId != null) {
+      return ctrl.vehiculoPorId(filtroId)?.activo == true;
+    }
+    return ctrl.vehiculos.any((vehiculo) => vehiculo.activo);
+  }
+
   void _recargarGraficaServidor() {
     final ctrl = widget.controller;
     if (ctrl == null) return;
@@ -64,9 +74,33 @@ class _GastosScreenState extends State<GastosScreen> {
     final ctrl = widget.controller;
     if (ctrl == null) return;
     final filtroId = _filtroActivoId;
-    final vehInicial = filtroId != null
-        ? ctrl.vehiculoPorId(filtroId)
-        : ctrl.vehiculoActivo;
+    final vehiculoFiltrado = filtroId == null
+        ? null
+        : ctrl.vehiculoPorId(filtroId);
+    if (vehiculoFiltrado != null && !vehiculoFiltrado.activo) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No puedes registrar gastos para un vehículo dado de baja.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (!ctrl.vehiculos.any((vehiculo) => vehiculo.activo)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Registra gastos únicamente para vehículos activos.'),
+        ),
+      );
+      return;
+    }
+    final vehiculoActivo = ctrl.vehiculoActivo;
+    final vehInicial =
+        vehiculoFiltrado ??
+        (vehiculoActivo?.activo == true
+            ? vehiculoActivo
+            : ctrl.vehiculos.firstWhere((vehiculo) => vehiculo.activo));
     final creado = await mostrarModalRegistrarMantenimientoConductor(
       context,
       controller: ctrl,
@@ -134,9 +168,7 @@ class _GastosScreenState extends State<GastosScreen> {
 
   List<({String label, double total})> _calcularTotalesMensuales() {
     if (widget.controller == null) {
-      return const [
-        (label: 'nov 26', total: 3850),
-      ];
+      return const [(label: 'nov 26', total: 3850)];
     }
 
     final mapa = <DateTime, double>{};
@@ -234,15 +266,17 @@ class _GastosScreenState extends State<GastosScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 _buildPanelLateral(context, total),
                 if (isMobile) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: widget.controller != null ? _registrarGasto : null,
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Registrar gasto'),
+                  if (_puedeRegistrarGasto) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _registrarGasto,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Registrar gasto'),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ],
             ],
@@ -272,7 +306,7 @@ class _GastosScreenState extends State<GastosScreen> {
               ? '${v.apodo} (${v.marca})'
               : '${v.marca} ${v.modelo}';
           return ChoiceChip(
-            label: Text(label),
+            label: Text(v.activo ? label : '$label · dado de baja'),
             selected: filtroId == v.idVehiculo,
             onSelected: (_) => setState(() {
               _vehiculoFiltroId = v.idVehiculo;
@@ -291,7 +325,10 @@ class _GastosScreenState extends State<GastosScreen> {
       children: [
         Text(
           'FINANZAS / TU VEHÍCULO',
-          style: tt.labelSmall?.copyWith(color: AppColors.rojoMazda, fontWeight: FontWeight.w600),
+          style: tt.labelSmall?.copyWith(
+            color: AppColors.rojoMazda,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Row(
@@ -299,19 +336,24 @@ class _GastosScreenState extends State<GastosScreen> {
             Expanded(
               child: Text(
                 'Tus gastos, en claro.',
-                style: tt.displayLarge?.copyWith(fontSize: showButton ? 40 : 32),
+                style: tt.displayLarge?.copyWith(
+                  fontSize: showButton ? 40 : 32,
+                ),
               ),
             ),
-            if (showButton)
+            if (showButton && _puedeRegistrarGasto)
               ElevatedButton.icon(
-                onPressed: widget.controller != null ? _registrarGasto : null,
+                onPressed: _registrarGasto,
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('Registrar gasto'),
               ),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        Text('Conoce cuánto inviertes en cada kilómetro.', style: tt.bodyMedium),
+        Text(
+          'Conoce cuánto inviertes en cada kilómetro.',
+          style: tt.bodyMedium,
+        ),
       ],
     );
   }
@@ -326,14 +368,26 @@ class _GastosScreenState extends State<GastosScreen> {
     final pctMant = total > 0 ? ((mantenimiento / total) * 100).round() : 0;
     final items = [
       ('Gasto total', AppFormatters.formatMxn(total), 'Acumulado registrado'),
-      ('Combustible', '${AppFormatters.formatMxn(combustible)} MXN', '$pctComb% del total'),
-      ('Mantenimiento', '${AppFormatters.formatMxn(mantenimiento)} MXN', '$pctMant% del total'),
+      (
+        'Combustible',
+        '${AppFormatters.formatMxn(combustible)} MXN',
+        '$pctComb% del total',
+      ),
+      (
+        'Mantenimiento',
+        '${AppFormatters.formatMxn(mantenimiento)} MXN',
+        '$pctMant% del total',
+      ),
     ];
 
     if (isMobile) {
       return Column(
         children: [
-          IndicadorCard(etiqueta: items[0].$1, valor: items[0].$2, subtitulo: items[0].$3),
+          IndicadorCard(
+            etiqueta: items[0].$1,
+            valor: items[0].$2,
+            subtitulo: items[0].$3,
+          ),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
@@ -365,8 +419,14 @@ class _GastosScreenState extends State<GastosScreen> {
         final item = items[i];
         return Expanded(
           child: Padding(
-            padding: EdgeInsets.only(right: i < items.length - 1 ? AppSpacing.lg : 0),
-            child: IndicadorCard(etiqueta: item.$1, valor: item.$2, subtitulo: item.$3),
+            padding: EdgeInsets.only(
+              right: i < items.length - 1 ? AppSpacing.lg : 0,
+            ),
+            child: IndicadorCard(
+              etiqueta: item.$1,
+              valor: item.$2,
+              subtitulo: item.$3,
+            ),
           ),
         );
       }),
@@ -422,8 +482,9 @@ class _GastosScreenState extends State<GastosScreen> {
                   ChoiceChip(
                     label: const Text('Categorías'),
                     selected: _vistaGrafica == _VistaGrafica.categorias,
-                    onSelected: (_) =>
-                        setState(() => _vistaGrafica = _VistaGrafica.categorias),
+                    onSelected: (_) => setState(
+                      () => _vistaGrafica = _VistaGrafica.categorias,
+                    ),
                   ),
                   ChoiceChip(
                     label: const Text('Por mes'),
@@ -451,47 +512,53 @@ class _GastosScreenState extends State<GastosScreen> {
             switchInCurve: Curves.easeOutQuart,
             switchOutCurve: Curves.easeInCubic,
             transitionBuilder: (child, animation) => FadeTransition(
-              opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+              opacity: CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+              ),
               child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.05),
-                  end: Offset.zero,
-                ).animate(
-                  CurvedAnimation(parent: animation, curve: Curves.easeOutQuart),
-                ),
+                position:
+                    Tween<Offset>(
+                      begin: const Offset(0, 0.05),
+                      end: Offset.zero,
+                    ).animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeOutQuart,
+                      ),
+                    ),
                 child: child,
               ),
             ),
             child: KeyedSubtree(
-              key: ValueKey('graf-$_vistaGrafica-${_filtroActivoId ?? 'all'}-$_chartTypeServidor'),
+              key: ValueKey(
+                'graf-$_vistaGrafica-${_filtroActivoId ?? 'all'}-$_chartTypeServidor',
+              ),
               child: _vistaGrafica == _VistaGrafica.categorias
-                  ? _buildBarras(
-                      context,
-                      [
-                        (label: 'Combustible', valor: combustible),
-                        (label: 'Mantenimiento', valor: mantenimiento),
-                        (label: 'Otros', valor: otros),
-                      ],
-                    )
+                  ? _buildBarras(context, [
+                      (label: 'Combustible', valor: combustible),
+                      (label: 'Mantenimiento', valor: mantenimiento),
+                      (label: 'Otros', valor: otros),
+                    ])
                   : _vistaGrafica == _VistaGrafica.mensual
-                      ? (totalesMensuales.isEmpty
-                          ? SizedBox(
-                              height: 180,
-                              child: Center(
-                                child: Text(
-                                  'Sin datos mensuales aún. Registra un gasto o mantenimiento para graficar.',
-                                  style: tt.bodyMedium,
-                                  textAlign: TextAlign.center,
-                                ),
+                  ? (totalesMensuales.isEmpty
+                        ? SizedBox(
+                            height: 180,
+                            child: Center(
+                              child: Text(
+                                'Sin datos mensuales aún. Registra un gasto o mantenimiento para graficar.',
+                                style: tt.bodyMedium,
+                                textAlign: TextAlign.center,
                               ),
-                            )
-                          : _buildBarras(
-                              context,
-                              totalesMensuales
-                                  .map((e) => (label: e.label, valor: e.total))
-                                  .toList(),
-                            ))
-                      : _buildGraficaServidor(context),
+                            ),
+                          )
+                        : _buildBarras(
+                            context,
+                            totalesMensuales
+                                .map((e) => (label: e.label, valor: e.total))
+                                .toList(),
+                          ))
+                  : _buildGraficaServidor(context),
             ),
           ),
 
@@ -606,7 +673,9 @@ class _GastosScreenState extends State<GastosScreen> {
                           )
                         : null,
                     color: valor > 0 ? null : color.withValues(alpha: 0.22),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(5),
+                    ),
                     boxShadow: valor > 0
                         ? [
                             BoxShadow(
@@ -624,7 +693,9 @@ class _GastosScreenState extends State<GastosScreen> {
                             height: 2.5,
                             decoration: const BoxDecoration(
                               color: Color(0xFFFF9374),
-                              borderRadius: BorderRadius.vertical(top: Radius.circular(5)),
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(5),
+                              ),
                             ),
                           ),
                         )
@@ -690,10 +761,7 @@ class _GastosScreenState extends State<GastosScreen> {
               builder: (context, t, child) {
                 return Opacity(
                   opacity: t,
-                  child: Transform.scale(
-                    scale: 0.97 + 0.03 * t,
-                    child: child,
-                  ),
+                  child: Transform.scale(scale: 0.97 + 0.03 * t, child: child),
                 );
               },
               child: ClipRRect(
@@ -738,33 +806,55 @@ class _GastosScreenState extends State<GastosScreen> {
           else ...[
             Row(
               children: [
-                Expanded(flex: 3, child: Text('CONCEPTO', style: tt.labelSmall)),
+                Expanded(
+                  flex: 3,
+                  child: Text('CONCEPTO', style: tt.labelSmall),
+                ),
                 Expanded(flex: 2, child: Text('FECHA', style: tt.labelSmall)),
-                Expanded(child: Text('IMPORTE', style: tt.labelSmall, textAlign: TextAlign.end)),
+                Expanded(
+                  child: Text(
+                    'IMPORTE',
+                    style: tt.labelSmall,
+                    textAlign: TextAlign.end,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            ...gastos.map((g) => Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                      child: Row(
-                        children: [
-                          Expanded(flex: 3, child: Text(g.concepto, style: tt.bodyLarge?.copyWith(fontSize: 14))),
-                          Expanded(flex: 2, child: Text(g.fecha, style: tt.bodySmall)),
-                          Expanded(
-                            child: Text(
-                              '\$${g.monto.toStringAsFixed(2)}',
-                              style: tt.bodyLarge?.copyWith(fontSize: 14),
-                              textAlign: TextAlign.end,
-                            ),
-                          ),
-                        ],
-                      ),
+            ...gastos.map(
+              (g) => Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.md,
                     ),
-                    const Divider(),
-                  ],
-                )),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            g.concepto,
+                            style: tt.bodyLarge?.copyWith(fontSize: 14),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(g.fecha, style: tt.bodySmall),
+                        ),
+                        Expanded(
+                          child: Text(
+                            '\$${g.monto.toStringAsFixed(2)}',
+                            style: tt.bodyLarge?.copyWith(fontSize: 14),
+                            textAlign: TextAlign.end,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(),
+                ],
+              ),
+            ),
           ],
         ],
       ),
@@ -839,7 +929,11 @@ class _GastosScreenState extends State<GastosScreen> {
           const SizedBox(height: AppSpacing.md),
           Text(
             valorPrincipal,
-            style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: cs.onSurface),
+            style: TextStyle(
+              fontSize: 34,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
           Text(detalle, style: tt.bodySmall),
@@ -866,7 +960,11 @@ class _GastosScreenState extends State<GastosScreen> {
           const SizedBox(height: AppSpacing.sm),
           Text(
             '${AppFormatters.formatMxn(total)} MXN',
-            style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: cs.onSurface),
+            style: TextStyle(
+              fontSize: 32,
+              fontWeight: FontWeight.w700,
+              color: cs.onSurface,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           Text('Un registro claro. Mejores decisiones.', style: tt.bodySmall),
@@ -875,7 +973,10 @@ class _GastosScreenState extends State<GastosScreen> {
           const SizedBox(height: AppSpacing.lg),
           Text('Costo por kilómetro', style: tt.bodyMedium),
           const SizedBox(height: AppSpacing.sm),
-          Text('${AppFormatters.formatMxn(costoKm, decimals: 4)} MXN', style: tt.displayMedium),
+          Text(
+            '${AppFormatters.formatMxn(costoKm, decimals: 4)} MXN',
+            style: tt.displayMedium,
+          ),
           const SizedBox(height: AppSpacing.md),
           Text(
             'Referencia sobre ${AppFormatters.formatKm(recorrido)} km.',

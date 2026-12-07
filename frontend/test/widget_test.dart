@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rodandoando_platform/core/models/servicio.dart';
 import 'package:rodandoando_platform/core/models/usuario.dart';
+import 'package:rodandoando_platform/core/models/vehiculo.dart';
 import 'package:rodandoando_platform/core/repositories/exceptions.dart';
+import 'package:rodandoando_platform/core/repositories/vehiculo_repository.dart';
 import 'package:rodandoando_platform/core/services/app_session_controller.dart';
 import 'package:rodandoando_platform/core/utils/sha256.dart';
 import 'package:rodandoando_platform/main.dart';
@@ -314,4 +316,88 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'TALLER sin vehículos puede registrar un vehículo desde Órdenes y asignarlo',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final isolatedRepo = _IsolatedWorkshopVehicleRepo();
+      final ctrl = AppSessionController.mock(vehiculoRepo: isolatedRepo);
+
+      await tester.pumpWidget(
+        RodandoAndoApp(key: UniqueKey(), sessionController: ctrl),
+      );
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'taller.norte@rodando.com');
+      await tester.enterText(fields.at(1), '123456');
+      await tester.tap(find.text('TALLER'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+
+      // Ir a Vehículos: muestra estado vacío con opción de registrar vehículo
+      await tester.tap(find.text('Vehículos'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No hay vehículos activos registrados en esta sucursal.'),
+        findsOneWidget,
+      );
+
+      // Ir a Órdenes y abrir Registrar orden -> permite registrar vehículo directo
+      await tester.tap(find.text('Órdenes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Registrar orden'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No hay vehículos registrados disponibles para asignar.'),
+        findsOneWidget,
+      );
+
+      final registrarVehBtn = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Registrar vehículo'),
+      );
+      await tester.tap(registrarVehBtn);
+      await tester.pumpAndSettle();
+
+      final dialogFields = find.descendant(
+        of: find.byType(Dialog).last,
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(dialogFields.at(0), 'Chevrolet');
+      await tester.enterText(dialogFields.at(1), 'Spark');
+      await tester.enterText(dialogFields.at(2), '2020');
+      await tester.enterText(dialogFields.at(3), '18500');
+      await tester.enterText(dialogFields.at(5), 'alex@rodando.com');
+      await tester.tap(find.text('Guardar vehículo'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Chevrolet Spark (2020)'), findsWidgets);
+      expect(ctrl.vehiculos.first.propietarioEmail, 'alex@rodando.com');
+      expect(ctrl.vehiculos.first.propietarioNombre, 'Alex Morgan');
+    },
+  );
+}
+
+class _IsolatedWorkshopVehicleRepo extends MockVehiculoRepository {
+  final List<Vehiculo> _localVehicles = [];
+
+  @override
+  Future<List<Vehiculo>> listarPorRegion(int regionId) async {
+    return _localVehicles
+        .where((v) => v.regionId == regionId && v.activo)
+        .toList();
+  }
+
+  @override
+  Future<Vehiculo> registrarVehiculo(Vehiculo vehiculo) async {
+    final created = await super.registrarVehiculo(vehiculo);
+    _localVehicles.add(created);
+    return created;
+  }
 }

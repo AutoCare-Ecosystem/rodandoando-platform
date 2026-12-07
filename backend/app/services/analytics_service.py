@@ -10,6 +10,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from app.core.exceptions import DataExportImportError
+from app.core.interfaces import AbstractAnalyticsProcessor
 from app.schemas.analytics import AnalyticsSummaryResponse, ChartType
 
 # RodandoAndo dark visual palette
@@ -23,19 +25,44 @@ GRID_COLOR = "#2A2E2E"
 
 def prepare_expenses_dataframe(records: list[dict[str, Any]]) -> pd.DataFrame:
     """Normalize expense/service records into a typed Pandas DataFrame."""
-    if not records:
-        return pd.DataFrame(
-            columns=["fecha", "categoria", "monto", "kilometraje", "id_vehiculo", "region_id"]
-        )
+    try:
+        if not records:
+            frame = pd.DataFrame(
+                columns=["fecha", "categoria", "monto", "kilometraje", "id_vehiculo", "region_id"]
+            )
+        else:
+            frame = pd.DataFrame(records).copy()
+            frame["fecha"] = pd.to_datetime(frame["fecha"], errors="coerce")
+            frame["monto"] = pd.to_numeric(frame["monto"], errors="coerce").fillna(0.0)
+            frame["kilometraje"] = pd.to_numeric(frame["kilometraje"], errors="coerce").fillna(0)
+            if "categoria" not in frame.columns:
+                frame["categoria"] = "OTROS"
+            frame["categoria"] = frame["categoria"].fillna("OTROS").astype(str)
+            frame = frame.dropna(subset=["fecha"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise DataExportImportError(
+            f"No fue posible transformar los registros analíticos: {exc}"
+        ) from exc
+    else:
+        return frame
+    finally:
+        pass
 
-    df = pd.DataFrame(records).copy()
-    df["fecha"] = pd.to_datetime(df["fecha"], errors="coerce")
-    df["monto"] = pd.to_numeric(df["monto"], errors="coerce").fillna(0.0)
-    df["kilometraje"] = pd.to_numeric(df["kilometraje"], errors="coerce").fillna(0)
-    if "categoria" not in df.columns:
-        df["categoria"] = "OTROS"
-    df["categoria"] = df["categoria"].fillna("OTROS").astype(str)
-    return df.dropna(subset=["fecha"])
+
+class PandasAnalyticsProcessor(AbstractAnalyticsProcessor):
+    """Procesador encapsulado y sustituible para cálculo analítico con Pandas."""
+
+    def __init__(self, records: list[dict[str, Any]]) -> None:
+        self._records = records
+
+    @property
+    def records(self) -> tuple[dict[str, Any], ...]:
+        """Devuelve una copia inmutable de los registros fuente."""
+        return tuple(self._records)
+
+    def process(self, records: list[dict[str, Any]]) -> AnalyticsSummaryResponse:
+        del records
+        return compute_analytics_summary(list(self.records))
 
 
 def compute_analytics_summary(records: list[dict[str, Any]]) -> AnalyticsSummaryResponse:

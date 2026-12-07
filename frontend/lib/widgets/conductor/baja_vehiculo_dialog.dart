@@ -22,7 +22,7 @@ Future<bool> confirmarYDarDeBajaVehiculo(
       content: Text(
         '¿Deseas dar de baja "$nombre"?\n\n'
         'Dejará de aparecer en tu garaje, servicios y gráficas, pero su historial '
-        'de mantenimientos se conservará de forma segura.',
+        'de mantenimientos se conservará de forma segura en la base de datos.',
       ),
       actions: [
         TextButton(
@@ -48,24 +48,23 @@ Future<bool> confirmarYDarDeBajaVehiculo(
     await controller.darDeBajaVehiculo(vehiculo.idVehiculo);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('"$nombre" fue dado de baja de tu garaje.'),
-        ),
+        SnackBar(content: Text('"$nombre" fue dado de baja de tu garaje.')),
       );
     }
     return true;
   } on DomainValidationException catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
     return false;
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('No se pudo dar de baja el vehículo. Intenta de nuevo.'),
+          content: Text(
+            'No se pudo dar de baja el vehículo. Intenta de nuevo.',
+          ),
         ),
       );
     }

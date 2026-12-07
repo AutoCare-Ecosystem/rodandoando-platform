@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
+from app.core.exceptions import RodandoAndoBaseError
 from app.db.mongodb import close_mongo_client
 from app.db.postgres import close_all_engines, ensure_runtime_columns
 from app.routers import analytics, auth, bitacora, talleres, vehiculos
@@ -49,6 +50,13 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Accept"],
     )
+
+    @app.exception_handler(RodandoAndoBaseError)
+    async def rodandoando_error_handler(_: Request, exc: RodandoAndoBaseError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.message, "code": exc.code},
+        )
 
     request_log: dict[str, deque[float]] = defaultdict(deque)
 

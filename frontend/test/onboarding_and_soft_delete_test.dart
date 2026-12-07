@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rodandoando_platform/core/data/mock_database.dart';
+import 'package:rodandoando_platform/core/models/gasto.dart';
 import 'package:rodandoando_platform/core/models/usuario.dart';
 import 'package:rodandoando_platform/core/models/vehiculo.dart';
 import 'package:rodandoando_platform/core/services/app_session_controller.dart';
+import 'package:rodandoando_platform/core/services/local_storage_service.dart';
 import 'package:rodandoando_platform/main.dart';
 import 'package:rodandoando_platform/screens/gastos/gastos_screen.dart';
 import 'package:rodandoando_platform/widgets/common/torque_text_field.dart';
@@ -36,7 +38,9 @@ void main() {
       await tester.enterText(campos.at(2), 'Clave123!');
       await tester.enterText(campos.at(3), 'Clave123!');
 
-      await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Crear cuenta'));
+      await tester.ensureVisible(
+        find.widgetWithText(ElevatedButton, 'Crear cuenta'),
+      );
       await tester.tap(find.widgetWithText(ElevatedButton, 'Crear cuenta'));
       await tester.pumpAndSettle();
 
@@ -106,7 +110,7 @@ void main() {
   );
 
   testWidgets(
-    'Baja lógica oculta el vehículo del garaje pero conserva historial en BD local',
+    'Baja lógica oculta el vehículo en toda la UI y conserva historial en BD',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -133,7 +137,28 @@ void main() {
           regionId: RegionOperativa.zonaNorte,
         ),
       );
-      expect(ctrl.vehiculos.length, 1);
+      await ctrl.registrarBitacora(
+        idVehiculo: v.idVehiculo,
+        fecha: DateTime.now(),
+        kilometraje: 18200,
+        categoria: CategoriaBitacora.gasolina,
+        monto: 450,
+        notas: 'Carga previa',
+      );
+      final activo = await ctrl.registrarVehiculo(
+        const Vehiculo(
+          id: '0',
+          vin: 'KMHD84LF4HU199889',
+          marca: 'Hyundai',
+          modelo: 'Elantra',
+          anio: 2021,
+          apodo: 'Azul',
+          kilometrajeActual: 24000,
+          regionId: RegionOperativa.zonaNorte,
+        ),
+      );
+      ctrl.seleccionarVehiculo(v.idVehiculo);
+      expect(ctrl.vehiculos.length, 2);
 
       await tester.pumpWidget(RodandoAndoApp(sessionController: ctrl));
       await tester.pumpAndSettle();
@@ -144,19 +169,43 @@ void main() {
       // Tocar botón de baja y confirmar en el diálogo
       await tester.tap(find.byTooltip('Dar de baja vehículo'));
       await tester.pumpAndSettle();
-      expect(find.text('Dar de baja vehículo'), findsWidgets);
-
       await tester.tap(find.widgetWithText(ElevatedButton, 'Dar de baja'));
       await tester.pumpAndSettle();
 
-      expect(ctrl.vehiculos, isEmpty);
-      expect(find.text('Tu garaje está vacío'), findsOneWidget);
+      // El vehículo dado de baja desaparece de la sesión, UI y caché local
+      expect(ctrl.vehiculos, hasLength(1));
+      expect(ctrl.vehiculoPorId(v.idVehiculo), isNull);
+      expect(ctrl.vehiculoActivo?.idVehiculo, activo.idVehiculo);
+      expect(find.text('Suzuki'), findsNothing);
+      expect(find.textContaining('Dado de baja'), findsNothing);
+      expect(find.text('Hyundai'), findsWidgets);
 
-      // En MockDatabase el registro persiste con activo == false
+      final persistedSnapshot = await LocalStorageService().loadSnapshot();
+      expect(
+        persistedSnapshot.vehiculos.any((item) => item.idVehiculo == v.idVehiculo),
+        isFalse,
+      );
+
+      await ctrl.recargarDatos();
+      expect(ctrl.vehiculoPorId(v.idVehiculo), isNull);
+
+      // En MockDatabase persiste con activo == false y su historial intacto
       final persisted = MockDatabase.instance.vehiculos.firstWhere(
         (item) => item.idVehiculo == v.idVehiculo,
       );
       expect(persisted.activo, isFalse);
+      expect(
+        MockDatabase.instance.bitacoras.any((b) => b.idVehiculo == v.idVehiculo),
+        isTrue,
+      );
+
+      // Al dar de baja el último vehículo activo muestra estado vacío del garaje
+      await tester.tap(find.byTooltip('Dar de baja vehículo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dar de baja'));
+      await tester.pumpAndSettle();
+      expect(ctrl.vehiculos, isEmpty);
+      expect(find.text('Tu garaje está vacío'), findsOneWidget);
     },
   );
 }

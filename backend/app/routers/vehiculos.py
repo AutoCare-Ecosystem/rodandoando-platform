@@ -2,34 +2,52 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
 from app.core.security import get_current_user_payload, require_role
 from app.db.postgres import ShardSessionFactory, get_shard_session_factory
+from app.models.usuario import Usuario
 from app.models.vehiculo import Vehiculo
 from app.schemas.vehiculo import VehiculoAparienciaUpdate, VehiculoCreate, VehiculoResponse
 
 router = APIRouter(prefix="/vehiculos", tags=["Vehículos"])
 
 
+def _to_vehiculo_response(
+    vehiculo: Vehiculo,
+    owner: Usuario | None = None,
+) -> VehiculoResponse:
+    res = VehiculoResponse.model_validate(vehiculo)
+    if owner is not None:
+        res.propietario_nombre = owner.nombre
+        res.propietario_email = owner.email
+    return res
+
+
 @router.get("", response_model=list[VehiculoResponse])
 async def list_vehiculos(
     user_payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
     open_session: Annotated[ShardSessionFactory, Depends(get_shard_session_factory)],
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> list[VehiculoResponse]:
-    """List active vehicles belonging to the conductor or active regional shard for TALLER."""
+    """List active vehicles within the user's authorized scope."""
     user_id = int(user_payload["sub"])
     region_id = int(user_payload.get("region_id", 1))
     role = user_payload.get("rol")
     async with open_session(region_id, True) as session:
-        stmt = select(Vehiculo).where(Vehiculo.activo.is_(True))
+        stmt = (
+            select(Vehiculo, Usuario)
+            .join(Usuario, Vehiculo.id_usuario == Usuario.id_usuario)
+            .where(Vehiculo.activo.is_(True))
+            .order_by(Vehiculo.id_vehiculo.desc())
+        )
         if role == "TALLER":
-            stmt = stmt.where(Vehiculo.region_id == region_id)
+            stmt = stmt.where(Vehiculo.region_id == region_id).limit(limit)
         else:
             stmt = stmt.where(Vehiculo.id_usuario == user_id)
-        result = await session.scalars(stmt)
-        return [VehiculoResponse.model_validate(v) for v in result.all()]
+        rows = (await session.execute(stmt)).all()
+        return [_to_vehiculo_response(v, u) for v, u in rows]
 
 
 @router.post("", response_model=VehiculoResponse, status_code=status.HTTP_201_CREATED)
@@ -48,9 +66,30 @@ async def create_vehiculo(
         )
 
     async with open_session(user_region, False) as session:
+        target_owner_id = user_id
+        owner: Usuario | None = None
+        if user_payload.get("rol") == "TALLER" and payload.propietario_email:
+            normalized_owner_email = str(payload.propietario_email).strip().lower()
+            owner = await session.scalar(
+                select(Usuario).where(
+                    Usuario.email == normalized_owner_email,
+                    Usuario.region_id == user_region,
+                )
+            )
+            if owner is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="No se encontró un cliente registrado con ese correo en esta región.",
+                )
+            target_owner_id = owner.id_usuario
+        else:
+            owner = await session.scalar(
+                select(Usuario).where(Usuario.id_usuario == target_owner_id)
+            )
+
         existing = await session.scalar(select(Vehiculo).where(Vehiculo.vin == payload.vin.upper()))
         if existing is not None:
-            if not existing.activo and existing.id_usuario == user_id:
+            if not existing.activo and existing.id_usuario == target_owner_id:
                 existing.activo = True
                 existing.marca = payload.marca
                 existing.modelo = payload.modelo
@@ -63,14 +102,14 @@ async def create_vehiculo(
                 )
                 await session.commit()
                 await session.refresh(existing)
-                return VehiculoResponse.model_validate(existing)
+                return _to_vehiculo_response(existing, owner)
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Ya existe un vehículo registrado con ese VIN.",
             )
 
         vehiculo = Vehiculo(
-            id_usuario=user_id,
+            id_usuario=target_owner_id,
             vin=payload.vin.upper(),
             marca=payload.marca,
             modelo=payload.modelo,
@@ -85,7 +124,7 @@ async def create_vehiculo(
         session.add(vehiculo)
         await session.commit()
         await session.refresh(vehiculo)
-        return VehiculoResponse.model_validate(vehiculo)
+        return _to_vehiculo_response(vehiculo, owner)
 
 
 async def _soft_delete_vehiculo(
@@ -99,7 +138,7 @@ async def _soft_delete_vehiculo(
         vehiculo = await session.scalar(
             select(Vehiculo).where(
                 Vehiculo.id_vehiculo == id_vehiculo,
-                Vehiculo.activo.is_(True),
+                Vehiculo.region_id == user_region,
             )
         )
         if vehiculo is None:
@@ -112,9 +151,10 @@ async def _soft_delete_vehiculo(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="No tienes permiso para dar de baja este vehículo.",
             )
-        vehiculo.activo = False
-        await session.commit()
-        await session.refresh(vehiculo)
+        if vehiculo.activo:
+            vehiculo.activo = False
+            await session.commit()
+            await session.refresh(vehiculo)
         return VehiculoResponse.model_validate(vehiculo)
 
 

@@ -23,31 +23,53 @@ jobs:
       - name: Install dependencies and audit tools
         run: |
           python -m pip install --upgrade pip
-          pip install ruff bandit pytest pytest-cov
+          pip install ruff bandit pytest pytest-cov pip-audit
           if [ -f backend/requirements.txt ]; then
             pip install -r backend/requirements.txt
           fi
 
       - name: Run Ruff (PEP 8 & Static Linting)
-        run: |
-          if [ -d backend ]; then
-            ruff check backend/
-          else
-            echo "Directorio backend/ aún no creado; omitiendo ruff."
-          fi
+        working-directory: backend
+        run: ruff check .
 
       - name: Run Bandit (Static Security Analysis)
-        run: |
-          if [ -d backend/app ]; then
-            bandit -r backend/app -ll
-          else
-            echo "Directorio backend/app aún no creado; omitiendo bandit."
-          fi
+        working-directory: backend
+        run: bandit -r app -ll
+
+      - name: Audit Python dependencies
+        working-directory: backend
+        run: pip-audit -r requirements.txt
+
+      - name: Smoke test synthetic data generator
+        working-directory: backend
+        run: python -c "from app.services.seeder_faker import SeederPlan, SyntheticDatasetGenerator; ds=SyntheticDatasetGenerator(seed=42).generate_all(SeederPlan()); assert sum(len(getattr(r, n)) for r in ds.values() for n in ('usuarios','talleres','vehiculos','bitacoras','servicios')) >= 100000"
 
       - name: Run Pytest (Unit & API Tests)
-        run: |
-          if [ -d backend/tests ]; then
-            pytest backend/tests -v --cov=backend/app
-          else
-            echo "Suite backend/tests aún no creada; omitiendo pytest."
-          fi
+        working-directory: backend
+        run: pytest tests -v --cov=app --cov-report=term-missing --cov-fail-under=60
+
+  frontend-quality-and-tests:
+    name: Flutter Analyze & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.4"
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        working-directory: frontend
+        run: flutter pub get
+
+      - name: Analyze Flutter
+        working-directory: frontend
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        working-directory: frontend
+        run: flutter test

@@ -104,7 +104,7 @@ async def test_baja_logica_vehiculo_oculta_y_conserva_historial(
     assert del_res.status_code == 200
     assert del_res.json()["activo"] is False
 
-    # Ya no aparece en GET /vehiculos
+    # Ya no aparece en GET /vehiculos tras la baja lógica
     list_res = await client.get("/vehiculos", headers=headers)
     assert list_res.status_code == 200
     assert list_res.json() == []
@@ -158,3 +158,63 @@ async def test_baja_logica_vehiculo_oculta_y_conserva_historial(
     assert recreate_res.status_code == 201
     assert recreate_res.json()["activo"] is True
     assert recreate_res.json()["apodo"] == "Reactivado"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("region_id", [1, 2])
+async def test_baja_es_idempotente_y_enruta_al_fragmento_correcto(
+    region_id: int,
+    client: AsyncClient,
+) -> None:
+    email = f"baja.region{region_id}@rodandoando.mx"
+    register = await client.post(
+        "/auth/register",
+        json={
+            "nombre": "Conductor Regional",
+            "email": email,
+            "password": "ClaveSegura123!",
+            "rol": "CONDUCTOR",
+            "region_id": region_id,
+        },
+    )
+    assert register.status_code == 201
+    login = await client.post(
+        "/auth/login",
+        json={
+            "email": email,
+            "password": "ClaveSegura123!",
+            "region_id": region_id,
+        },
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    vehicle = await client.post(
+        "/vehiculos",
+        json={
+            "vin": "1HGCM82633A777778",
+            "marca": "Honda",
+            "modelo": "Accord",
+            "anio": 2022,
+            "kilometraje_actual": 12000,
+            "region_id": region_id,
+        },
+        headers=headers,
+    )
+    assert vehicle.status_code == 201
+    vehicle_id = vehicle.json()["id_vehiculo"]
+
+    first_delete = await client.delete(f"/vehiculos/{vehicle_id}", headers=headers)
+    assert first_delete.status_code == 200
+    assert first_delete.json()["region_id"] == region_id
+    assert first_delete.json()["activo"] is False
+
+    repeated_delete = await client.delete(f"/vehiculos/{vehicle_id}", headers=headers)
+    assert repeated_delete.status_code == 200
+    assert repeated_delete.json()["activo"] is False
+
+    missing_delete = await client.delete(
+        f"/vehiculos/{vehicle_id + 100000}",
+        headers=headers,
+    )
+    assert missing_delete.status_code == 404

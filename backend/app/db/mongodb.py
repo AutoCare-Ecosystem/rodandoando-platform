@@ -9,6 +9,7 @@ from motor.motor_asyncio import (
 )
 
 from app.core.config import get_settings
+from app.core.nosql_sanitizer import sanitize_mongo_payload
 
 _mongo_client: AsyncIOMotorClient | None = None
 
@@ -33,7 +34,18 @@ def get_mongo_database() -> AsyncIOMotorDatabase:
 
 def get_analytics_collection() -> AsyncIOMotorCollection:
     """Return the logs_y_metricas_analiticas collection."""
-    return get_mongo_database()["logs_y_metricas_analiticas"]
+    collection = get_mongo_database()["logs_y_metricas_analiticas"]
+    return collection
+
+
+def sanitize_mongo_query(query: dict[str, object]) -> dict[str, object]:
+    """Sanitiza una consulta antes de enviarla a PyMongo."""
+    return sanitize_mongo_payload(query)
+
+
+def sanitize_mongo_document(document: dict[str, object]) -> dict[str, object]:
+    """Sanitiza un documento antes de una operación de inserción."""
+    return sanitize_mongo_payload(document)
 
 
 def close_mongo_client() -> None:

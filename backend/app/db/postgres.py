@@ -115,6 +115,10 @@ async def ensure_runtime_columns() -> None:
         except (SQLAlchemyError, OSError, ValueError):
             # Ignore when DB is offline or running isolated unit tests.
             continue
+        else:
+            continue
+        finally:
+            pass
 
 
 async def close_all_engines() -> None:
